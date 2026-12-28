@@ -4,6 +4,9 @@ export const STORAGE_KEYS = {
   SESSION_ONLY: `${KEY_PREFIX}session-only`,
   DRAFT_TEXT: `${KEY_PREFIX}draft-text`,
   LAST_REVIEW: `${KEY_PREFIX}last-review`,
+  BRIEF_EDITS: `${KEY_PREFIX}brief-edits`,
+  CHECKLIST_STATE: `${KEY_PREFIX}checklist-state`,
+  QUESTIONS_STATE: `${KEY_PREFIX}questions-state`,
 } as const;
 
 const memoryStore = new Map<string, string>();
