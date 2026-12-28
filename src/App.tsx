@@ -1,18 +1,22 @@
 import { useState } from 'react';
 import {
-  AlertTriangle,
+  AlertCircle,
   CheckCircle2,
   ClipboardList,
+  HelpCircle,
   Info,
   ShieldCheck,
-  XCircle,
 } from 'lucide-react';
 import { Header } from './components/Header';
 import {
   OriginalRequestPanel,
   type HighlightRange,
 } from './components/OriginalRequestPanel';
-import type { BriefItem, ItemStatus, ReviewResult } from './types/brief';
+import {
+  ReviewCards,
+  type TagOverrideUpdate,
+} from './components/ReviewCards';
+import type { BriefItem, ReviewResult } from './types/brief';
 import {
   STORAGE_KEYS,
   clearAllData,
@@ -22,34 +26,26 @@ import {
   setSessionOnly as persistSessionOnly,
 } from './utils/storage';
 
-const STATUS_META: Record<
-  ItemStatus,
+const EMPTY_STATE_BADGES = [
   {
-    label: string;
-    badgeClass: string;
-    cardBorderClass: string;
-    Icon: typeof CheckCircle2;
-  }
-> = {
-  confirmed: {
+    key: 'confirmed',
     label: 'Confirmed',
-    badgeClass: 'bg-[#ECFDF5] text-[#065F46] border-[#065F46]/25',
-    cardBorderClass: 'border-[#065F46]/25 hover:border-[#065F46]/50',
+    badgeClass: 'border-[#065F46]/25 bg-[#ECFDF5] text-[#065F46]',
     Icon: CheckCircle2,
   },
-  unclear: {
+  {
+    key: 'unclear',
     label: 'Unclear',
-    badgeClass: 'bg-[#FFFBEB] text-[#92400E] border-[#92400E]/25',
-    cardBorderClass: 'border-[#92400E]/25 hover:border-[#92400E]/50',
-    Icon: AlertTriangle,
+    badgeClass: 'border-[#92400E]/25 bg-[#FFFBEB] text-[#92400E]',
+    Icon: HelpCircle,
   },
-  missing: {
+  {
+    key: 'missing',
     label: 'Missing',
-    badgeClass: 'bg-[#FEF2F2] text-[#991B1B] border-[#991B1B]/25',
-    cardBorderClass: 'border-[#991B1B]/20',
-    Icon: XCircle,
+    badgeClass: 'border-[#991B1B]/25 bg-[#FEF2F2] text-[#991B1B]',
+    Icon: AlertCircle,
   },
-};
+] as const;
 
 function findVerifiedSpan(
   text: string,
@@ -262,27 +258,29 @@ export default function App() {
     readStoredReview(),
   );
   const [mode, setMode] = useState<'input' | 'reviewed'>('reviewed');
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [focusTrigger, setFocusTrigger] = useState<number>(0);
   const [notice, setNotice] = useState<string>('');
 
   const effectiveMode: 'input' | 'reviewed' =
     mode === 'reviewed' && reviewResult !== null ? 'reviewed' : 'input';
 
-  const selectedItem =
-    reviewResult?.items.find((item) => item.id === selectedItemId) ?? null;
+  const activeItem =
+    reviewResult?.items.find((item) => item.id === activeItemId) ?? null;
 
   const highlightRange: HighlightRange | null =
-    selectedItem &&
-    selectedItem.start !== null &&
-    selectedItem.end !== null &&
-    selectedItem.quote !== null &&
-    reviewResult?.originalText.slice(selectedItem.start, selectedItem.end) ===
-      selectedItem.quote
+    activeItem &&
+    (activeItem.status === 'confirmed' || activeItem.status === 'unclear') &&
+    activeItem.start !== null &&
+    activeItem.end !== null &&
+    activeItem.quote !== null &&
+    reviewResult?.originalText.slice(activeItem.start, activeItem.end) ===
+      activeItem.quote
       ? {
-          start: selectedItem.start,
-          end: selectedItem.end,
-          status: selectedItem.status,
-          label: selectedItem.label,
+          start: activeItem.start,
+          end: activeItem.end,
+          status: activeItem.status,
+          label: activeItem.label,
         }
       : null;
 
@@ -303,18 +301,52 @@ export default function App() {
     }
     const result = buildPlaceholderReview(rawText);
     setReviewResult(result);
-    setSelectedItemId(null);
+    setActiveItemId(null);
     setMode('reviewed');
     setItem(STORAGE_KEYS.LAST_REVIEW, JSON.stringify(result));
     setNotice(
-      `Review ready (Day 1 preview): ${result.items.length} scope items checked.`,
+      `Review ready (placeholder preview): ${result.items.length} scope items checked.`,
     );
   };
 
   const handleEditRequest = () => {
     setMode('input');
-    setSelectedItemId(null);
+    setActiveItemId(null);
     setNotice('Returned to edit mode.');
+  };
+
+  const handleSelectItem = (itemId: string) => {
+    setActiveItemId(itemId);
+    setFocusTrigger((prev) => prev + 1);
+  };
+
+  const handleUpdateItem = (itemId: string, update: TagOverrideUpdate) => {
+    if (!reviewResult) {
+      return;
+    }
+    const updatedItemLabel =
+      reviewResult.items.find((item) => item.id === itemId)?.label ?? 'Item';
+
+    const nextResult: ReviewResult = {
+      ...reviewResult,
+      items: reviewResult.items.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              status: update.status,
+              value: update.value,
+              userEdited: true,
+            }
+          : item,
+      ),
+    };
+
+    setReviewResult(nextResult);
+    setItem(STORAGE_KEYS.LAST_REVIEW, JSON.stringify(nextResult));
+    if (update.status === 'missing' && activeItemId === itemId) {
+      setActiveItemId(null);
+    }
+    setNotice(`Updated ${updatedItemLabel} to ${update.status} (manual edit).`);
   };
 
   const handleToggleSessionOnly = () => {
@@ -341,20 +373,10 @@ export default function App() {
     setSessionOnly(false);
     setRawText('');
     setReviewResult(null);
-    setSelectedItemId(null);
+    setActiveItemId(null);
     setMode('input');
     setNotice('All local BriefReady data has been cleared.');
   };
-
-  const counts = reviewResult
-    ? reviewResult.items.reduce(
-        (acc, item) => {
-          acc[item.status] += 1;
-          return acc;
-        },
-        { confirmed: 0, unclear: 0, missing: 0 },
-      )
-    : { confirmed: 0, unclear: 0, missing: 0 };
 
   const hasData = rawText.length > 0 || reviewResult !== null;
 
@@ -378,11 +400,7 @@ export default function App() {
         id="main-content"
         className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6"
       >
-        <div
-          role="status"
-          aria-live="polite"
-          className="sr-only"
-        >
+        <div role="status" aria-live="polite" className="sr-only">
           {notice}
         </div>
 
@@ -403,7 +421,8 @@ export default function App() {
             onReview={handleReview}
             onEditRequest={handleEditRequest}
             highlightRange={highlightRange}
-            onClearHighlight={() => setSelectedItemId(null)}
+            onClearHighlight={() => setActiveItemId(null)}
+            focusTrigger={focusTrigger}
           />
 
           <section
@@ -426,7 +445,7 @@ export default function App() {
 
               {reviewResult && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  Day 1 placeholder preview
+                  Placeholder preview
                 </span>
               )}
             </div>
@@ -452,110 +471,24 @@ export default function App() {
                   </p>
                 </div>
                 <div className="mt-2 flex flex-wrap justify-center gap-2">
-                  {(['confirmed', 'unclear', 'missing'] as const).map(
-                    (status) => {
-                      const meta = STATUS_META[status];
-                      const Icon = meta.Icon;
-                      return (
-                        <span
-                          key={status}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${meta.badgeClass}`}
-                        >
-                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{meta.label}</span>
-                        </span>
-                      );
-                    },
-                  )}
+                  {EMPTY_STATE_BADGES.map(({ key, label, badgeClass, Icon }) => (
+                    <span
+                      key={key}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${badgeClass}`}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{label}</span>
+                    </span>
+                  ))}
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col gap-4 p-4 sm:p-5">
-                <div className="flex flex-wrap gap-2">
-                  {(['confirmed', 'unclear', 'missing'] as const).map(
-                    (status) => {
-                      const meta = STATUS_META[status];
-                      const Icon = meta.Icon;
-                      return (
-                        <span
-                          key={status}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${meta.badgeClass}`}
-                        >
-                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>
-                            {meta.label}: {counts[status]}
-                          </span>
-                        </span>
-                      );
-                    },
-                  )}
-                </div>
-
-                <ul className="space-y-2.5" aria-label="Scope review items">
-                  {reviewResult.items.map((item) => {
-                    const meta = STATUS_META[item.status];
-                    const Icon = meta.Icon;
-                    const hasVerifiedQuote =
-                      item.quote !== null &&
-                      item.start !== null &&
-                      item.end !== null &&
-                      reviewResult.originalText.slice(item.start, item.end) ===
-                        item.quote;
-                    const isSelected = selectedItemId === item.id;
-
-                    const content = (
-                      <>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#0F172A]">
-                            {item.label}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
-                          >
-                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{meta.label}</span>
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm text-slate-700">
-                          {item.reason}
-                        </p>
-                        {hasVerifiedQuote && (
-                          <p className="mt-2 rounded bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-medium text-[#0F172A]">
-                            Quote: &ldquo;{item.quote}&rdquo;
-                          </p>
-                        )}
-                      </>
-                    );
-
-                    return (
-                      <li key={item.id}>
-                        {hasVerifiedQuote ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedItemId(isSelected ? null : item.id)
-                            }
-                            aria-pressed={isSelected}
-                            className={`w-full rounded-lg border bg-white p-3 text-left transition-colors ${
-                              isSelected
-                                ? 'border-[#1E3A8A] bg-blue-50/40 ring-1 ring-[#1E3A8A]'
-                                : meta.cardBorderClass
-                            }`}
-                          >
-                            {content}
-                          </button>
-                        ) : (
-                          <div
-                            className={`rounded-lg border bg-white p-3 ${meta.cardBorderClass}`}
-                          >
-                            {content}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+              <ReviewCards
+                reviewResult={reviewResult}
+                activeItemId={activeItemId}
+                onSelectItem={handleSelectItem}
+                onUpdateItem={handleUpdateItem}
+              />
             )}
           </section>
         </div>
