@@ -72,7 +72,7 @@ function createMissingItem(spec: MissingChecklistSpec): BriefItem {
     field: spec.field,
     label: spec.label,
     status: 'missing',
-    value: 'Not specified',
+    value: 'To be confirmed',
     quote: null,
     start: null,
     end: null,
@@ -129,7 +129,7 @@ function enforceProofLock(
     return {
       ...item,
       status: 'missing' as const,
-      value: 'Not specified',
+      value: 'To be confirmed',
       quote: null,
       start: null,
       end: null,
