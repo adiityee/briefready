@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+.env.*.local
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+eval/raw_private/
