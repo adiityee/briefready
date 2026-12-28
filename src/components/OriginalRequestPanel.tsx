@@ -28,6 +28,7 @@ interface OriginalRequestPanelProps {
   onEditRequest: () => void;
   highlightRange: HighlightRange | null;
   onClearHighlight: () => void;
+  focusTrigger?: number;
 }
 
 const HIGHLIGHT_STYLES: Record<ItemStatus, string> = {
@@ -49,8 +50,10 @@ export function OriginalRequestPanel({
   onEditRequest,
   highlightRange,
   onClearHighlight,
+  focusTrigger = 0,
 }: OriginalRequestPanelProps) {
   const markRef = useRef<HTMLElement | null>(null);
+  const verbatimContainerRef = useRef<HTMLDivElement | null>(null);
   const canReview = rawText.trim().length > 0;
 
   const isValidHighlight =
@@ -64,15 +67,23 @@ export function OriginalRequestPanel({
   const activeRange = isValidHighlight ? highlightRange : null;
 
   useEffect(() => {
+    if (mode !== 'reviewed' || !activeRange) {
+      return;
+    }
     if (
-      mode === 'reviewed' &&
-      activeRange &&
       markRef.current &&
       typeof markRef.current.scrollIntoView === 'function'
     ) {
       markRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [mode, activeRange]);
+    if (
+      focusTrigger > 0 &&
+      verbatimContainerRef.current &&
+      typeof verbatimContainerRef.current.focus === 'function'
+    ) {
+      verbatimContainerRef.current.focus({ preventScroll: true });
+    }
+  }, [mode, activeRange, focusTrigger]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && canReview) {
@@ -84,7 +95,7 @@ export function OriginalRequestPanel({
   return (
     <section
       aria-labelledby="original-request-heading"
-      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-20"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2">
@@ -195,6 +206,7 @@ export function OriginalRequestPanel({
           )}
 
           <div
+            ref={verbatimContainerRef}
             tabIndex={0}
             aria-label="Verbatim client message"
             className="min-h-[210px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-[#F8FAFC] p-4 font-sans text-sm leading-relaxed text-[#0F172A] sm:min-h-[280px]"
