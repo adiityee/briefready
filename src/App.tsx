@@ -867,7 +867,6 @@ export default function App() {
       />
 
       {/* Level-2 toast notification (zero layout jump) */}
-      {/* Accessible toast notification for clipboard & reset feedback */}
       {toast && (
         <div
           role={toast.tone === 'error' ? 'alert' : 'status'}

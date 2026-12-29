@@ -173,10 +173,6 @@ export function StressTestDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
-    <div
-      className="fixed inset-0 z-50 flex justify-end"
-      role="presentation"
-    >
       <div
         aria-hidden="true"
         onClick={onClose}
@@ -193,7 +189,6 @@ export function StressTestDrawer({
         className="drawer-enter relative z-10 flex h-full w-full max-w-lg flex-col bg-white shadow-2xl focus:outline-none"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-4 py-3.5 sm:px-5">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -211,7 +206,6 @@ export function StressTestDrawer({
             </div>
 
             <span className="inline-flex items-center gap-1 rounded-md border border-[#1E3A8A]/20 bg-blue-50 px-2 py-0.5 text-xs font-medium text-[#1E3A8A]">
-            <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-[#1E3A8A]">
               Simulated claims
             </span>
           </div>
@@ -222,7 +216,6 @@ export function StressTestDrawer({
             onClick={onClose}
             aria-label="Close stress test drawer"
             className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition-colors duration-150 hover:bg-[#F8FAFC] hover:text-[#0F172A] sm:min-h-[36px] sm:min-w-[36px]"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0F172A]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -232,7 +225,6 @@ export function StressTestDrawer({
           <div
             id="stress-test-note"
             className="flex items-start gap-2.5 rounded-lg border border-[#1E3A8A]/20 bg-blue-50 p-3 text-xs leading-relaxed text-[#1E3A8A] sm:text-sm"
-            className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-[#1E3A8A] sm:text-sm"
           >
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p className="min-w-0 break-words">
@@ -243,8 +235,6 @@ export function StressTestDrawer({
 
           <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#475569]">
-          <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
               Simulated client message
             </p>
             <p className="break-words text-sm font-medium text-[#0F172A]">
@@ -265,15 +255,6 @@ export function StressTestDrawer({
               <span>{counts.unclear} Unclear</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded-md border border-[#065F46]/25 bg-[#ECFDF5] px-2.5 py-1 text-xs font-medium text-[#065F46]">
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#991B1B]/25 bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#991B1B]">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{counts.missing} Missing</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#92400E]/25 bg-[#FFFBEB] px-2.5 py-1 text-xs font-medium text-[#92400E]">
-              <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{counts.unclear} Unclear</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#065F46]/25 bg-[#ECFDF5] px-2.5 py-1 text-xs font-medium text-[#065F46]">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{counts.confirmed} Confirmed</span>
             </span>
@@ -299,7 +280,6 @@ export function StressTestDrawer({
                     </h3>
                     <span
                       className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${config.badgeClass}`}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${config.badgeClass}`}
                     >
                       <VerdictIcon
                         className="h-3.5 w-3.5 shrink-0"
@@ -312,7 +292,6 @@ export function StressTestDrawer({
                   <dl className="mt-2.5 space-y-1.5 text-xs sm:text-sm">
                     <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
                       <dt className="shrink-0 font-medium text-[#475569]">
-                      <dt className="shrink-0 font-medium text-slate-600">
                         Claimed value:
                       </dt>
                       <dd className="min-w-0 break-words font-semibold text-[#0F172A]">
@@ -325,18 +304,12 @@ export function StressTestDrawer({
                         <span>Cited quote:</span>
                       </dt>
                       <dd className="min-w-0 break-words text-[#0F172A]">
-                      <dt className="inline-flex shrink-0 items-center gap-1 font-medium text-slate-600">
-                        <Quote className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>Cited quote:</span>
-                      </dt>
-                      <dd className="min-w-0 break-words text-slate-800">
                         &ldquo;{entry.quote}&rdquo;
                       </dd>
                     </div>
                   </dl>
 
                   <p className="mt-2.5 rounded-lg bg-[#F8FAFC] px-2.5 py-2 text-xs leading-relaxed text-[#475569]">
-                  <p className="mt-2.5 rounded-lg bg-[#F8FAFC] px-2.5 py-2 text-xs leading-relaxed text-slate-700">
                     {explanation}
                   </p>
                 </li>
@@ -347,15 +320,12 @@ export function StressTestDrawer({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:px-5">
           <p className="min-w-0 text-xs text-[#475569]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-[#F8FAFC] px-4 py-3 sm:px-5">
-          <p className="min-w-0 text-xs text-slate-600">
             Simulated only &mdash; your brief and local storage stay unchanged.
           </p>
           <button
             type="button"
             onClick={onClose}
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] transition-colors duration-150 hover:bg-[#F1F5F9] sm:min-h-[36px] sm:text-sm"
-            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 sm:text-sm"
           >
             Close
           </button>

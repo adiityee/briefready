@@ -52,16 +52,6 @@ export function Header({
           </button>
 
           <button
-            ref={stressTestButtonRef}
-            type="button"
-            onClick={onOpenStressTest}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-[#1E3A8A] transition-colors hover:border-[#1E3A8A]/40 hover:bg-blue-100 sm:text-sm"
-          >
-            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Try to fool Proof Lock</span>
-          </button>
-
-          <button
             type="button"
             role="switch"
             aria-checked={sessionOnly}
