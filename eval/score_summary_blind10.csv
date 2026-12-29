@@ -1,0 +1,10 @@
+subset,label,requests,decisions,tp,fp,fn,precision_pct,recall_pct,f1_pct,false_confirmed_count,false_confirmed_rate_pct,exact_quote_pass,exact_quote_total,exact_quote_rate_pct
+en_blind_10,confirmed,5,30,6,3,2,66.7,75,70.6,3,33.3,23,23,100
+en_blind_10,unclear,5,30,4,0,4,100,50,66.7,3,33.3,23,23,100
+en_blind_10,missing,5,30,14,3,0,82.4,100,90.3,3,33.3,23,23,100
+hinglish_blind_10,confirmed,5,30,8,2,3,80,72.7,76.2,2,20,20,20,100
+hinglish_blind_10,unclear,5,30,2,0,4,100,33.3,50,2,20,20,20,100
+hinglish_blind_10,missing,5,30,13,5,0,72.2,100,83.9,2,20,20,20,100
+combined_blind_10,confirmed,10,60,14,5,5,73.7,73.7,73.7,5,26.3,43,43,100
+combined_blind_10,unclear,10,60,6,0,8,100,42.9,60,5,26.3,43,43,100
+combined_blind_10,missing,10,60,27,8,0,77.1,100,87.1,5,26.3,43,43,100

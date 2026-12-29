@@ -1,0 +1,152 @@
+[
+  {
+    "id": "EN-B01",
+    "language": "en",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Need a 4-page law firm website (Home, Practice Areas, Attorneys, Contact) with an inquiry form. Budget is ₹55,000 and we want to launch by 18 April 2027. We will provide all bios and images. Done means mobile responsive with 2 revision rounds.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "confirmed"
+    }
+  },
+  {
+    "id": "EN-B02",
+    "language": "en",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Build a clean online portfolio for our architecture studio, something like Squarespace minimal style. Budget is ₹30,000? Not sure yet. Go live before Holi.",
+    "expected": {
+      "pages": "missing",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-B03",
+    "language": "en",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Our last site cost ₹50,000. New budget undecided. We need a booking form and search, no login required. Launch date is 22 May 2027.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "confirmed",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-B04",
+    "language": "en",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "We want a quick 2-page landing site for our robotics meetup — Schedule, Register, etc. Skip payments and don't launch on Sunday. Team will send logo next week.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "confirmed",
+      "deadline": "missing",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-B05",
+    "language": "en",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Looking for a simple brochure website, nothing too flashy. Maybe add a blog later. Deadline is 3 weeks from kickoff.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-B01",
+    "language": "hinglish",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Homestay ke liye 5-page website chahiye (Home, Rooms, Gallery, Reviews, Contact) with booking form. Budget 35k INR hai. Photos aur text hum bhej denge. 12 May 2027 tak live chahiye.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-B02",
+    "language": "hinglish",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Ek fresh yoga studio ke liye website banani hai jaldi. Budget 1.5 lakh tak ho sakta hai, confirm nahi hai. Zyada complex mat rakhna.",
+    "expected": {
+      "pages": "missing",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-B03",
+    "language": "hinglish",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "CA firm ka redesign chahiye — Home, Services, Team, etc. Login ki zarurat nahi hai, bas contact form dal do. Mahine ke end tak chahiye.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-B04",
+    "language": "hinglish",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Pet shop ke liye simple landing page bana do. Payments nahi chahiye, sirf WhatsApp contact button. Budget 20 hazar hai.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-B05",
+    "language": "hinglish",
+    "split": "blind",
+    "sourceType": "anonymized_synthetic",
+    "text": "Coaching notes portal chahiye with login and dashboard. Content client dega. Deadline 28 June 2027 hai. Mobile responsive aur 1 revision round pe done.",
+    "expected": {
+      "pages": "missing",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "missing",
+      "definition_of_done": "confirmed"
+    }
+  }
+]
