@@ -11,7 +11,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import {
   BRIEF_FIELD_META,
   DELIVERABLES_CHECKLIST_FIELDS,
-} from '../utils/tempFallbacks';
+} from '../utils/briefHelpers';
 
 const BRIEF_FIELD_ORDER: readonly ChecklistField[] = [
   'deliverable',

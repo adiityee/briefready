@@ -8,13 +8,13 @@ import {
   MessageSquareText,
   RotateCcw,
 } from 'lucide-react';
+import { formatClientMessage } from '../data/questionTemplates';
 import type { ItemStatus } from '../types/brief';
+import type {
+  EditableQuestion,
+  QuestionCategory,
+} from '../utils/briefHelpers';
 import { copyTextToClipboard } from '../utils/clipboard';
-import {
-  formatClientMessage,
-  type EditableQuestion,
-  type QuestionCategory,
-} from '../utils/tempFallbacks';
 
 const STATUS_BADGE_CONFIG: Record<
   ItemStatus,
@@ -73,10 +73,11 @@ export function QuestionsPanel({
     .filter((question) => question.included)
     .map((question) => question.text);
 
-  const messagePreview = formatClientMessage(includedTexts, deliverable);
   const includedCount = includedTexts.filter(
     (text) => text.trim().length > 0,
   ).length;
+  const messagePreview =
+    includedCount > 0 ? formatClientMessage(includedTexts, deliverable) : '';
 
   const handleCopyMessage = async () => {
     if (!messagePreview) {
