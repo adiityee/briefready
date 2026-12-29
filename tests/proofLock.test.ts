@@ -310,6 +310,113 @@ describe('verifyWithProofLock — Step C clarity & negation check', () => {
   });
 });
 
+describe('verifyWithProofLock — Step C clause-level negation & tentative checks', () => {
+  it('downgrades negated and tentative claims based on the enclosing clause while preserving quote, start, and end', () => {
+    const cases: Array<{ text: string; quote: string; field: BriefItem['field'] }> = [
+      { text: "We don't want a website", quote: 'website', field: 'deliverable' },
+      { text: 'Budget is not ₹25,000', quote: '₹25,000', field: 'budget' },
+      { text: "We can't launch on 15 March", quote: '15 March', field: 'deadline' },
+      { text: 'No contact form needed', quote: 'contact form', field: 'features' },
+      { text: 'Maybe 5 pages', quote: '5 pages', field: 'pages' },
+    ];
+
+    for (const { text, quote, field } of cases) {
+      const start = text.indexOf(quote);
+      const end = start + quote.length;
+
+      // Direct Step C check
+      const direct = verifyWithProofLock(text, [
+        makeCandidate({ field, status: 'confirmed', value: quote, quote, start, end }),
+      ]);
+      expect(direct.rejectedQuotes).toEqual([]);
+      expect(direct.items[0].status).toBe('unclear');
+      expect(direct.items[0].quote).toBe(quote);
+      expect(direct.items[0].start).toBe(start);
+      expect(direct.items[0].end).toBe(end);
+      expect(direct.items[0].question).toBeTruthy();
+
+      // End-to-end analyzeRequest check
+      const result = analyzeRequest(text);
+      expect(result.rejectedQuotes).toEqual([]);
+      const confirmed = result.items.filter((i) => i.status === 'confirmed');
+      expect(confirmed).toEqual([]);
+      const downgraded = result.items.find((i) => i.field === field && i.quote === quote);
+      expect(downgraded?.status).toBe('unclear');
+      expect(downgraded?.start).toBe(start);
+      expect(downgraded?.end).toBe(end);
+      expect(downgraded?.question).toBeTruthy();
+    }
+  });
+
+  it('carries negation across a comma-separated list in "We don\'t want a blog, contact form or booking"', () => {
+    const text = "We don't want a blog, contact form or booking";
+    const result = analyzeRequest(text);
+
+    expect(result.rejectedQuotes).toEqual([]);
+    const featureItems = result.items.filter((i) => i.field === 'features');
+    expect(featureItems.map((i) => i.quote)).toEqual(['blog', 'contact form', 'booking']);
+
+    for (const item of featureItems) {
+      expect(item.status).toBe('unclear');
+      expect(item.question).toBeTruthy();
+      expect(text.slice(item.start!, item.end!)).toBe(item.quote);
+    }
+
+    expect(result.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+  });
+
+  it('stops negation at sentence boundaries (., !, ?, ;, newline), "but", and comma+space after positive items', () => {
+    const pagesText = 'We have no logo. Need 5 pages';
+    const pagesResult = analyzeRequest(pagesText);
+    const pagesItem = pagesResult.items.find((i) => i.field === 'pages');
+    expect(pagesItem?.status).toBe('confirmed');
+    expect(pagesItem?.quote).toBe('5 pages');
+    expect(pagesText.slice(pagesItem!.start!, pagesItem!.end!)).toBe('5 pages');
+
+    const websiteText = 'Build a website. No login required.';
+    const websiteResult = analyzeRequest(websiteText);
+    const websiteItem = websiteResult.items.find((i) => i.field === 'deliverable');
+    expect(websiteItem?.status).toBe('confirmed');
+    expect(websiteItem?.quote).toBe('website');
+    expect(websiteText.slice(websiteItem!.start!, websiteItem!.end!)).toBe('website');
+
+    const budgetText = 'Budget is ₹25,000, no blog';
+    const budgetResult = analyzeRequest(budgetText);
+    const budgetItem = budgetResult.items.find((i) => i.field === 'budget');
+    expect(budgetItem?.status).toBe('confirmed');
+    expect(budgetItem?.quote).toBe('₹25,000');
+    expect(budgetText.slice(budgetItem!.start!, budgetItem!.end!)).toBe('₹25,000');
+
+    const butText = "We don't want a blog, but we need a contact form";
+    const butResult = analyzeRequest(butText);
+    const blogItem = butResult.items.find((i) => i.quote === 'blog');
+    const formItem = butResult.items.find((i) => i.quote === 'contact form');
+    expect(blogItem?.status).toBe('unclear');
+    expect(formItem?.status).toBe('confirmed');
+  });
+
+  it('never splits formatted numbers like ₹25,000 on internal commas', () => {
+    const text = 'Budget is not ₹25,000';
+    const start = text.indexOf('₹25,000');
+    const direct = verifyWithProofLock(text, [
+      makeCandidate({
+        field: 'budget',
+        label: 'Budget',
+        status: 'confirmed',
+        value: '₹25,000',
+        quote: '₹25,000',
+        start,
+        end: start + '₹25,000'.length,
+      }),
+    ]);
+
+    expect(direct.items[0].status).toBe('unclear');
+    expect(direct.items[0].quote).toBe('₹25,000');
+    expect(direct.items[0].start).toBe(start);
+    expect(direct.items[0].end).toBe(start + '₹25,000'.length);
+  });
+});
+
 describe('analyzeRequest — mandatory Proof Lock end-to-end invariants', () => {
   it('ensures every non-missing item cites an exact verbatim span across edge inputs', () => {
     const inputs = [

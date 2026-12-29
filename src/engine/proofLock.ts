@@ -74,9 +74,151 @@ const PURE_URL_RE = /^https?:\/\/\S+$/i;
 const CURRENCY_SYMBOL_RE = /[₹$€£]/g;
 const NUMBER_TOKEN_RE = /\d+(?:,\d+)*(?:\.\d+)?/g;
 const GENERIC_NEGATION_RE =
-  /\b(?:no|not|never|without|don'?t|doesn'?t|won'?t|can'?t|cannot|exclude[ds]?|omit(?:ted)?|skip(?:ped)?)\b/i;
+  /\b(?:no|not|never|neither|nor|without|don'?t|doesn'?t|didn'?t|won'?t|can'?t|cannot|couldn'?t|wouldn'?t|shouldn'?t|isn'?t|aren'?t|exclude[ds]?|omit(?:ted)?|skip(?:ped)?)\b/i;
 const EXTRA_TENTATIVE_RE =
   /\b(?:probably|possibly|perhaps|tbd|to be decided|tentative(?:ly)?)\b/i;
+const INDEPENDENT_CLAUSE_RE =
+  /\b(?:is|are|was|were|am|will|would|should|shall|must|can|could|may|have|has|had|need|needs|want|wants|include|includes|add|build|make|create|launch|deliver|provide|supply|send|share|use|prefer|require|requires|support|supports|expect|aim)\b|'(?:ll|re|ve|m|s|d)\b|^\s*(?:(?:and|then)\s+)?(?:i|we|you|they|he|she|it|our|my|your|just|only|please|instead|however|also|actually)\b/i;
+
+interface TextClause {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const STRONG_CLAUSE_DELIMITER_RE = /[.!?;\n]/;
+
+function isWordBoundaryChar(text: string, index: number): boolean {
+  return index < 0 || index >= text.length || !/[A-Za-z0-9_]/.test(text[index]);
+}
+
+function isButKeywordAt(text: string, index: number): boolean {
+  return (
+    index >= 0 &&
+    index + 3 <= text.length &&
+    text.slice(index, index + 3).toLowerCase() === 'but' &&
+    isWordBoundaryChar(text, index - 1) &&
+    isWordBoundaryChar(text, index + 3)
+  );
+}
+
+/**
+ * Finds the sentence segment containing `[start, end]`, bounded by `.`, `!`,
+ * `?`, `;`, newline, or the standalone word `but`. Never splits inside
+ * `[start, end]` itself so URLs and multi-token quotes stay intact.
+ */
+function findSentenceSegmentBounds(
+  text: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  let segStart = 0;
+  for (let i = start - 1; i >= 0; i -= 1) {
+    if (STRONG_CLAUSE_DELIMITER_RE.test(text[i])) {
+      segStart = i + 1;
+      break;
+    }
+    if (i >= 2 && isButKeywordAt(text, i - 2)) {
+      segStart = i + 1;
+      break;
+    }
+  }
+
+  let segEnd = text.length;
+  for (let i = end; i < text.length; i += 1) {
+    if (STRONG_CLAUSE_DELIMITER_RE.test(text[i]) || isButKeywordAt(text, i)) {
+      segEnd = i;
+      break;
+    }
+  }
+
+  return { start: segStart, end: segEnd };
+}
+
+/**
+ * Splits a sentence segment into clauses on a comma followed by a space
+ * (never splitting numbers like `₹25,000` and never splitting inside
+ * `[protectedStart, protectedEnd]`).
+ */
+function splitSegmentIntoClauses(
+  text: string,
+  segStart: number,
+  segEnd: number,
+  protectedStart: number,
+  protectedEnd: number,
+): TextClause[] {
+  const clauses: TextClause[] = [];
+  let cursor = segStart;
+
+  for (let i = segStart; i < segEnd; i += 1) {
+    const insideProtected = i >= protectedStart && i < protectedEnd;
+    if (insideProtected) {
+      continue;
+    }
+
+    if (text[i] === ',' && i + 1 < segEnd && text[i + 1] === ' ') {
+      const raw = text.slice(cursor, i);
+      const leadTrim = raw.length - raw.trimStart().length;
+      const trimmed = raw.trim();
+      if (trimmed.length > 0) {
+        const clauseStart = cursor + leadTrim;
+        clauses.push({ start: clauseStart, end: clauseStart + trimmed.length, text: trimmed });
+      }
+      cursor = i + 2;
+      i += 1;
+    }
+  }
+
+  const tail = text.slice(cursor, segEnd);
+  const tailLeadTrim = tail.length - tail.trimStart().length;
+  const trimmedTail = tail.trim();
+  if (trimmedTail.length > 0) {
+    const clauseStart = cursor + tailLeadTrim;
+    clauses.push({
+      start: clauseStart,
+      end: clauseStart + trimmedTail.length,
+      text: trimmedTail,
+    });
+  }
+
+  return clauses;
+}
+
+function hasNegationTrigger(text: string): boolean {
+  if (GENERIC_NEGATION_RE.test(text)) {
+    return true;
+  }
+  return detectEdgeCaseRules(text).some((match) => match.ruleId === 'negation_guard');
+}
+
+function isNegatedByClauseOrList(
+  clauses: readonly TextClause[],
+  targetIndex: number,
+): boolean {
+  const target = clauses[targetIndex];
+  if (hasNegationTrigger(target.text)) {
+    return true;
+  }
+
+  // Carry a preceding negation across comma-separated list items such as
+  // "We don't want a blog, contact form or booking" until a new independent
+  // clause introduces its own subject or verb.
+  if (INDEPENDENT_CLAUSE_RE.test(target.text)) {
+    return false;
+  }
+
+  for (let j = targetIndex - 1; j >= 0; j -= 1) {
+    const prev = clauses[j];
+    if (hasNegationTrigger(prev.text)) {
+      return true;
+    }
+    if (INDEPENDENT_CLAUSE_RE.test(prev.text)) {
+      return false;
+    }
+  }
+
+  return false;
+}
 
 const EDGE_CASE_PRIORITY: readonly EdgeCaseRuleId[] = [
   'negation_guard',
@@ -224,24 +366,77 @@ function downgradeToMissing(
   };
 }
 
-function applyClarityAndNegationCheck(item: BriefItem, quote: string): BriefItem {
+function applyClarityAndNegationCheck(
+  item: BriefItem,
+  originalText: string,
+  quote: string,
+  start: number,
+  end: number,
+): BriefItem {
+  const segmentBounds = findSentenceSegmentBounds(originalText, start, end);
+  const clauses = splitSegmentIntoClauses(
+    originalText,
+    segmentBounds.start,
+    segmentBounds.end,
+    start,
+    end,
+  );
+  const targetIndex = clauses.findIndex(
+    (clause) => start >= clause.start && end <= clause.end,
+  );
+  const clauseText =
+    targetIndex >= 0
+      ? clauses[targetIndex].text
+      : originalText.slice(segmentBounds.start, segmentBounds.end).trim();
+
+  // Check negation across the enclosing clause and any preceding negated list
+  // items in the same sentence segment (never crossing . ! ? ; newline or "but").
+  if (
+    targetIndex >= 0
+      ? isNegatedByClauseOrList(clauses, targetIndex)
+      : hasNegationTrigger(clauseText)
+  ) {
+    const clauseNegation = detectEdgeCaseRules(clauseText).find(
+      (match) => match.ruleId === 'negation_guard',
+    );
+    return {
+      ...item,
+      status: 'unclear',
+      ruleId: 'negation_guard',
+      reason: clauseNegation?.reason ?? 'Clause contains a negation trigger and cannot be confirmed.',
+      question: NEGATION_GUARD_QUESTION,
+    };
+  }
+
+  // Check tentative wording across the enclosing clause.
+  const clauseTentative = detectEdgeCaseRules(clauseText).find(
+    (match) => match.ruleId === 'tentative_scope',
+  );
+  if (clauseTentative) {
+    return {
+      ...item,
+      status: 'unclear',
+      ruleId: 'tentative_scope',
+      reason: clauseTentative.reason,
+      question: clauseTentative.question,
+    };
+  }
+
+  if (EXTRA_TENTATIVE_RE.test(clauseText)) {
+    return {
+      ...item,
+      status: 'unclear',
+      ruleId: 'tentative_scope',
+      reason: 'Tentative wording suggests this scope item may be optional or deferred.',
+      question: 'Should this be included in phase 1 or moved to a later phase?',
+    };
+  }
+
+  // Check remaining edge-case ambiguity and vague words on the quote itself so
+  // sibling vague terms (e.g. "modern" in "Build a modern website quickly") do
+  // not falsely downgrade an explicit deliverable.
   const ruleMatches = detectEdgeCaseRules(quote);
-
   for (const ruleId of EDGE_CASE_PRIORITY) {
-    if (ruleId === 'tentative_scope') {
-      // Check generic negation before tentative phrases so negated claims
-      // always surface as exclusion clarifications first.
-      if (GENERIC_NEGATION_RE.test(quote)) {
-        return {
-          ...item,
-          status: 'unclear',
-          ruleId: 'negation_guard',
-          reason: 'Quote contains a negation trigger and cannot be confirmed.',
-          question: NEGATION_GUARD_QUESTION,
-        };
-      }
-    }
-
     const hit = ruleMatches.find((match) => match.ruleId === ruleId);
     if (hit) {
       return {
@@ -252,16 +447,6 @@ function applyClarityAndNegationCheck(item: BriefItem, quote: string): BriefItem
         question: hit.question,
       };
     }
-  }
-
-  if (EXTRA_TENTATIVE_RE.test(quote)) {
-    return {
-      ...item,
-      status: 'unclear',
-      ruleId: 'tentative_scope',
-      reason: 'Tentative wording suggests this scope item may be optional or deferred.',
-      question: 'Should this be included in phase 1 or moved to a later phase?',
-    };
   }
 
   if (!PURE_URL_RE.test(quote.trim())) {
@@ -321,9 +506,15 @@ export function verifyWithProofLock(
       );
     }
 
-    // Step C: Clarity & negation check for confirmed claims
+    // Step C: Clarity & negation check against the enclosing clause
     if (item.status === 'confirmed') {
-      return applyClarityAndNegationCheck(item, item.quote);
+      return applyClarityAndNegationCheck(
+        item,
+        originalText,
+        item.quote,
+        item.start!,
+        item.end!,
+      );
     }
 
     return item;
