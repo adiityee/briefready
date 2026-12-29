@@ -1,4 +1,4 @@
-import type { BriefItem, ChecklistField } from '../types/brief';
+import type { BriefItem, ChecklistField, EvidenceCheck } from '../types/brief';
 import { FIXED_CHECKLIST_SPECS } from './checklist';
 import { normalizeApostrophes } from './normalize';
 import { NEGATION_GUARD_QUESTION, detectEdgeCaseRules, type EdgeCaseRuleId } from './rules';
@@ -346,10 +346,20 @@ export function isValueSupportedByQuote(value: string, quote: string): boolean {
   return true;
 }
 
+function recordCheck(checks: EvidenceCheck[], entry: EvidenceCheck): void {
+  const existingIndex = checks.findIndex((check) => check.id === entry.id);
+  if (existingIndex >= 0) {
+    checks[existingIndex] = entry;
+  } else {
+    checks.push(entry);
+  }
+}
+
 function downgradeToMissing(
   item: BriefItem,
   reason: string,
   rejectedQuotes: string[],
+  checks: EvidenceCheck[],
 ): BriefItem {
   const rejected =
     item.quote !== null && item.quote.length > 0 ? item.quote : item.value;
@@ -366,6 +376,7 @@ function downgradeToMissing(
     end: null,
     reason,
     question: getChecklistQuestion(item.field),
+    checks,
   };
 }
 
@@ -375,6 +386,7 @@ function applyClarityAndNegationCheck(
   quote: string,
   start: number,
   end: number,
+  checks: EvidenceCheck[],
 ): BriefItem {
   const segmentBounds = findSentenceSegmentBounds(originalText, start, end);
   const clauses = splitSegmentIntoClauses(
@@ -402,18 +414,31 @@ function applyClarityAndNegationCheck(
     const clauseNegation = detectEdgeCaseRules(clauseText).find(
       (match) => match.ruleId === 'negation_guard',
     );
+    const reason =
+      clauseNegation?.reason ?? 'Clause contains a negation trigger and cannot be confirmed.';
+    recordCheck(checks, { id: 'not_negated', passed: false, note: reason });
     return {
       ...item,
       status: 'unclear',
       ruleId: 'negation_guard',
-      reason: clauseNegation?.reason ?? 'Clause contains a negation trigger and cannot be confirmed.',
+      reason,
       question: NEGATION_GUARD_QUESTION,
+      checks,
     };
   }
+  recordCheck(checks, { id: 'not_negated', passed: true });
 
   const doubt = findUncertainty(originalText, item.field, start, end);
   if (doubt) {
-    return { ...item, status: 'unclear', ruleId: 'uncertainty_guard', reason: doubt, question: getChecklistQuestion(item.field) };
+    recordCheck(checks, { id: 'not_tentative', passed: false, note: doubt });
+    return {
+      ...item,
+      status: 'unclear',
+      ruleId: 'uncertainty_guard',
+      reason: doubt,
+      question: getChecklistQuestion(item.field),
+      checks,
+    };
   }
 
   // Check tentative wording across the enclosing clause.
@@ -421,24 +446,34 @@ function applyClarityAndNegationCheck(
     (match) => match.ruleId === 'tentative_scope',
   );
   if (clauseTentative) {
+    recordCheck(checks, {
+      id: 'not_tentative',
+      passed: false,
+      note: clauseTentative.reason,
+    });
     return {
       ...item,
       status: 'unclear',
       ruleId: 'tentative_scope',
       reason: clauseTentative.reason,
       question: clauseTentative.question,
+      checks,
     };
   }
 
   if (EXTRA_TENTATIVE_RE.test(normalizeApostrophes(clauseText))) {
+    const reason = 'Tentative wording suggests this scope item may be optional or deferred.';
+    recordCheck(checks, { id: 'not_tentative', passed: false, note: reason });
     return {
       ...item,
       status: 'unclear',
       ruleId: 'tentative_scope',
-      reason: 'Tentative wording suggests this scope item may be optional or deferred.',
+      reason,
       question: 'Should this be included in phase 1 or moved to a later phase?',
+      checks,
     };
   }
+  recordCheck(checks, { id: 'not_tentative', passed: true });
 
   // Check remaining edge-case ambiguity and vague words on the quote itself so
   // sibling vague terms (e.g. "modern" in "Build a modern website quickly") do
@@ -447,12 +482,20 @@ function applyClarityAndNegationCheck(
   for (const ruleId of EDGE_CASE_PRIORITY) {
     const hit = ruleMatches.find((match) => match.ruleId === ruleId);
     if (hit) {
+      const checkId: EvidenceCheck['id'] =
+        hit.ruleId === 'negation_guard'
+          ? 'not_negated'
+          : hit.ruleId === 'tentative_scope'
+            ? 'not_tentative'
+            : 'not_vague';
+      recordCheck(checks, { id: checkId, passed: false, note: hit.reason });
       return {
         ...item,
         status: 'unclear',
         ruleId: hit.ruleId,
         reason: hit.reason,
         question: hit.question,
+        checks,
       };
     }
   }
@@ -461,17 +504,26 @@ function applyClarityAndNegationCheck(
     const vagueMatches = detectVagueWords(quote);
     if (vagueMatches.length > 0) {
       const firstVague = vagueMatches[0];
+      recordCheck(checks, { id: 'not_vague', passed: false, note: firstVague.reason });
       return {
         ...item,
         status: 'unclear',
         ruleId: firstVague.ruleId,
         reason: firstVague.reason,
         question: firstVague.question,
+        checks,
       };
     }
+    recordCheck(checks, { id: 'not_vague', passed: true });
+  } else {
+    recordCheck(checks, {
+      id: 'not_vague',
+      passed: true,
+      note: 'Skipped vague-word check for concrete URL.',
+    });
   }
 
-  return item;
+  return { ...item, checks };
 }
 
 /**
@@ -496,22 +548,25 @@ export function verifyWithProofLock(
       return item;
     }
 
+    const checks: EvidenceCheck[] = [];
+
     // Step B.1: Exact verbatim substring span check
     if (!isValidQuoteSpan(originalText, item.quote, item.start, item.end)) {
-      return downgradeToMissing(
-        item,
-        'Claim dropped because its source quote could not be verified verbatim.',
-        rejectedQuotes,
-      );
+      const reason = 'Claim dropped because its source quote could not be verified verbatim.';
+      recordCheck(checks, { id: 'exact_quote', passed: false, note: reason });
+      return downgradeToMissing(item, reason, rejectedQuotes, checks);
     }
+    recordCheck(checks, { id: 'exact_quote', passed: true });
 
     // Step B.2: Supported-value check for confirmed claims
-    if (item.status === 'confirmed' && !isValueSupportedByQuote(item.value, item.quote)) {
-      return downgradeToMissing(
-        item,
-        'Claim dropped because its value contains details not supported by the source quote.',
-        rejectedQuotes,
-      );
+    if (item.status === 'confirmed') {
+      if (!isValueSupportedByQuote(item.value, item.quote)) {
+        const reason =
+          'Claim dropped because its value contains details not supported by the source quote.';
+        recordCheck(checks, { id: 'value_supported', passed: false, note: reason });
+        return downgradeToMissing(item, reason, rejectedQuotes, checks);
+      }
+      recordCheck(checks, { id: 'value_supported', passed: true });
     }
 
     // Step C: Clarity & negation check against the enclosing clause
@@ -522,10 +577,11 @@ export function verifyWithProofLock(
         item.quote,
         item.start!,
         item.end!,
+        checks,
       );
     }
 
-    return item;
+    return { ...item, checks };
   });
 
   return { items, rejectedQuotes };

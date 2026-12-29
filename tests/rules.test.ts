@@ -436,3 +436,95 @@ describe('analyzeRequest — integration and fixed 6-item checklist', () => {
     expect(scriptResult.items.every((i) => i.status === 'missing')).toBe(true);
   });
 });
+
+describe('Hinglish patterns', () => {
+  it('detects jaldi as an unclear deadline without matching substrings', () => {
+    const text = 'Website jaldi chahiye';
+    const result = analyzeRequest(text);
+    assertProofLock(text, result);
+
+    const deadline = result.items.find((i) => i.field === 'deadline');
+    expect(deadline?.status).toBe('unclear');
+    expect(deadline?.ruleId).toBe('vague-jaldi');
+    expect(deadline?.quote).toBe('jaldi');
+
+    const nonMatch = analyzeRequest('Website jaldibazi mein mat banao');
+    assertProofLock(nonMatch.originalText, nonMatch);
+    expect(nonMatch.items.some((i) => i.ruleId === 'vague-jaldi')).toBe(false);
+  });
+
+  it('detects mahine ke end tak as an unclear relative deadline', () => {
+    const text = 'Launch mahine ke end tak chahiye.';
+    const result = analyzeRequest(text);
+    assertProofLock(text, result);
+
+    const deadline = result.items.find((i) => i.field === 'deadline');
+    expect(deadline?.status).toBe('unclear');
+    expect(deadline?.ruleId).toBe('relative_deadline');
+    expect(deadline?.quote).toBe('mahine ke end tak');
+  });
+
+  it('detects baad mein as tentative scope and merges with maybe in the same clause', () => {
+    const standalone = 'Blog baad mein add karenge.';
+    const standaloneResult = analyzeRequest(standalone);
+    assertProofLock(standalone, standaloneResult);
+    expect(standaloneResult.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+    const tentativeItems = standaloneResult.items.filter((i) => i.ruleId === 'tentative_scope');
+    expect(tentativeItems.map((i) => i.quote)).toEqual(['Blog', 'baad mein']);
+    expect(tentativeItems.every((i) => i.status === 'unclear')).toBe(true);
+    expect(tentativeItems[0].checks?.some((c) => c.id === 'not_tentative' && !c.passed)).toBe(true);
+
+    const merged = 'Maybe blog baad mein add karenge.';
+    const mergedResult = analyzeRequest(merged);
+    assertProofLock(merged, mergedResult);
+    const mergedTentative = mergedResult.items.filter((i) => i.ruleId === 'tentative_scope');
+    expect(mergedTentative).toHaveLength(1);
+    expect(mergedTentative[0].quote).toBe('Maybe blog baad mein add karenge');
+    expect(mergedResult.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+  });
+
+  it('detects hum denge / hum de denge as content owner when paired with content assets, and guards negation', () => {
+    const withDe = 'Content aur photos hum de denge.';
+    const withDeResult = analyzeRequest(withDe);
+    assertProofLock(withDe, withDeResult);
+    const ownerDe = withDeResult.items.find((i) => i.field === 'content_owner');
+    expect(ownerDe?.status).toBe('confirmed');
+    expect(ownerDe?.quote).toBe('Content aur photos hum de denge');
+
+    const direct = 'Logo aur text hum denge.';
+    const directResult = analyzeRequest(direct);
+    assertProofLock(direct, directResult);
+    const ownerDirect = directResult.items.find((i) => i.field === 'content_owner');
+    expect(ownerDirect?.status).toBe('confirmed');
+    expect(ownerDirect?.quote).toBe('Logo aur text hum denge');
+
+    const nonAsset = 'Payment hum denge.';
+    const nonAssetResult = analyzeRequest(nonAsset);
+    assertProofLock(nonAsset, nonAssetResult);
+    expect(nonAssetResult.items.find((i) => i.field === 'content_owner')?.status).toBe('missing');
+
+    const negated = 'Content hum nahi denge.';
+    const negatedResult = analyzeRequest(negated);
+    assertProofLock(negated, negatedResult);
+    expect(negatedResult.items.find((i) => i.field === 'content_owner')?.status).toBe('missing');
+
+    const negatedClause = 'Content hum denge nahi.';
+    const negatedClauseResult = analyzeRequest(negatedClause);
+    assertProofLock(negatedClause, negatedClauseResult);
+    const ownerNeg = negatedClauseResult.items.find((i) => i.field === 'content_owner');
+    expect(ownerNeg?.status).toBe('unclear');
+    expect(ownerNeg?.checks?.some((c) => c.id === 'not_negated' && !c.passed)).toBe(true);
+  });
+
+  it('never confirms "nahi chahiye" clauses', () => {
+    const text = 'Bakery ke liye simple page bana do with payments. Login nahi chahiye.';
+    const result = analyzeRequest(text);
+    assertProofLock(text, result);
+
+    const loginItems = result.items.filter(
+      (i) => i.quote !== null && i.quote.toLowerCase().includes('login'),
+    );
+    expect(loginItems.length).toBeGreaterThan(0);
+    expect(loginItems.every((i) => i.status === 'unclear')).toBe(true);
+  });
+});

@@ -10,6 +10,12 @@ export type ChecklistField =
   | 'definition_of_done'
   | 'style';
 
+export interface EvidenceCheck {
+  id: 'exact_quote' | 'value_supported' | 'not_negated' | 'not_tentative' | 'not_vague';
+  passed: boolean;
+  note?: string;
+}
+
 export interface BriefItem {
   id: string;
   field: ChecklistField;
@@ -24,6 +30,8 @@ export interface BriefItem {
   question: string | null;
   priority: number;
   userEdited?: boolean;
+  checks?: EvidenceCheck[];
+  source?: 'rule' | 'llm' | 'user';
 }
 
 export interface ReviewResult {
@@ -33,4 +41,5 @@ export interface ReviewResult {
   rejectedQuotes: string[];
   engineMode: 'rules-only' | 'rules+llm';
   analyzedAt: string;
+  durationMs?: number;
 }

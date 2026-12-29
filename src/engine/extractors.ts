@@ -16,6 +16,7 @@ export interface ExtractedFact {
   question: null;
   ruleId: string;
   priority: number;
+  source: 'rule';
 }
 
 export interface FeatureGuardContext {
@@ -117,6 +118,7 @@ function collectPatternMatches(
       question: null,
       ruleId: spec.ruleId,
       priority: FIELD_PRIORITIES[spec.field],
+      source: 'rule',
     });
   }
 
@@ -202,6 +204,15 @@ const CONTENT_OWNER_SPECS: readonly PatternExtractorSpec[] = [
     flags: 'gi',
     reason: 'Content or asset ownership is explicitly labeled.',
     trimTrailingPunctuation: true,
+  },
+  {
+    ruleId: 'extract-content-owner-hinglish',
+    field: 'content_owner',
+    label: 'Content Owner',
+    pattern:
+      '\\b(?:copy|text|content|images?|photos?|logo|branding|brand\\s+assets?|hosting|domain)\\b[^.!?\\n]{0,60}\\bhum\\s+(?:de\\s+)?denge\\b',
+    flags: 'gi',
+    reason: 'Content or asset ownership is explicitly stated.',
   },
 ];
 
@@ -445,6 +456,7 @@ export function extractFeatures(
       question: null,
       ruleId: 'extract-features',
       priority: FIELD_PRIORITIES.features,
+      source: 'rule',
     });
   }
 

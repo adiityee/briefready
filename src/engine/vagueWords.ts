@@ -90,6 +90,13 @@ export const VAGUE_TERM_RULES: readonly VagueTermRule[] = [
     reason: '"nice" is subjective and gives no measurable design direction.',
     question: 'What specific qualities or reference sites would make the result feel "nice" to you?',
   },
+  {
+    term: 'jaldi',
+    ruleId: 'vague-jaldi',
+    field: 'deadline',
+    reason: '"jaldi" signals urgency without specifying a firm delivery date.',
+    question: 'What exact launch date or week are you aiming for?',
+  },
 ];
 
 const RULES_BY_LOWER_TERM = new Map<string, VagueTermRule>(

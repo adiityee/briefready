@@ -43,7 +43,7 @@ const EDGE_CASE_RULE_SPECS: readonly EdgeCaseRuleSpec[] = [
     ruleId: 'tentative_scope',
     field: 'features',
     label: 'Features',
-    pattern: '\\b(maybe|might|later|eventually|if possible|phase 2)\\b',
+    pattern: '\\b(maybe|might|later|eventually|if possible|phase 2|baad\\s+mein)\\b',
     flags: 'gi',
     reason: 'Tentative wording suggests this scope item may be optional or deferred.',
     question: 'Should this be included in phase 1 or moved to a later phase?',
@@ -79,7 +79,8 @@ const EDGE_CASE_RULE_SPECS: readonly EdgeCaseRuleSpec[] = [
     ruleId: 'relative_deadline',
     field: 'deadline',
     label: 'Deadline',
-    pattern: '\\b(by|before)\\s+(diwali|christmas|new year|next\\s+\\w+|month[- ]end|the event)\\b',
+    pattern:
+      '\\b(?:(by|before)\\s+(diwali|christmas|new year|next\\s+\\w+|month[- ]end|the event)|mahine\\s+ke\\s+end\\s+tak)\\b',
     flags: 'gi',
     reason: 'Relative deadline depends on an unconfirmed calendar date.',
     question: 'What exact calendar date does this deadline correspond to?',

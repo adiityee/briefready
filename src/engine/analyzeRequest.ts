@@ -55,6 +55,7 @@ function buildGuardContext(ruleMatches: readonly EdgeCaseRuleMatch[]): FeatureGu
  * checklist enforcement, and Proof Lock quote verification.
  */
 export function analyzeRequest(rawText: string): ReviewResult {
+  const startMs = performance.now();
   const analyzedAt = new Date().toISOString();
   const cappedText = typeof rawText === 'string' ? rawText.slice(0, MAX_INPUT_CHARS) : '';
   const { cleanedText, originalText, strippedHeaderCount } = normalizeRequest(cappedText);
@@ -64,6 +65,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
       originalText,
       applyFixedChecklist([]),
     );
+    const durationMs = Math.round((performance.now() - startMs) * 100) / 100;
     return {
       originalText,
       strippedHeaderCount,
@@ -71,6 +73,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
       rejectedQuotes,
       engineMode: 'rules-only',
       analyzedAt,
+      durationMs,
     };
   }
 
@@ -113,6 +116,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
     ruleId: match.ruleId,
     question: match.question,
     priority: match.priority,
+    source: 'rule',
   }));
 
   const vagueItems: BriefItem[] = vagueMatches.map((match) => ({
@@ -128,6 +132,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
     ruleId: match.ruleId,
     question: match.question,
     priority: FIELD_PRIORITIES[match.field],
+    source: 'rule',
   }));
 
   const labelByField = new Map<string, string>([
@@ -171,6 +176,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
   ]);
 
   const { items, rejectedQuotes } = verifyWithProofLock(originalText, checklistApplied);
+  const durationMs = Math.round((performance.now() - startMs) * 100) / 100;
 
   return {
     originalText,
@@ -179,5 +185,6 @@ export function analyzeRequest(rawText: string): ReviewResult {
     rejectedQuotes,
     engineMode: 'rules-only',
     analyzedAt,
+    durationMs,
   };
 }
