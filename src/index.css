@@ -97,10 +97,6 @@
   animation: drawer-slide-in 200ms ease-out;
 }
 
-.drawer-enter {
-  animation: drawer-slide-in 200ms ease-out;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
