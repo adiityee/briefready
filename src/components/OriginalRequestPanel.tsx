@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   PencilLine,
@@ -7,9 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ItemStatus } from '../types/brief';
-
-// TODO: swap with src/data/samples.ts once merged
-const FALLBACK_SAMPLE_REQUEST = 'Build a modern website quickly';
+import { FALLBACK_SAMPLES } from '../utils/tempFallbacks';
 
 export interface HighlightRange {
   start: number;
@@ -23,11 +21,12 @@ interface OriginalRequestPanelProps {
   rawText: string;
   originalText: string;
   onRawTextChange: (value: string) => void;
-  onLoadSample: (sampleText: string) => void;
+  onLoadSample: (sampleText: string, sampleLabel?: string) => void;
   onReview: () => void;
   onEditRequest: () => void;
   highlightRange: HighlightRange | null;
   onClearHighlight: () => void;
+  focusTrigger?: number;
 }
 
 const HIGHLIGHT_STYLES: Record<ItemStatus, string> = {
@@ -49,9 +48,24 @@ export function OriginalRequestPanel({
   onEditRequest,
   highlightRange,
   onClearHighlight,
+  focusTrigger = 0,
 }: OriginalRequestPanelProps) {
   const markRef = useRef<HTMLElement | null>(null);
+  const verbatimContainerRef = useRef<HTMLDivElement | null>(null);
+  const [selectedSampleId, setSelectedSampleId] = useState<string>(
+    FALLBACK_SAMPLES[0]?.id ?? '',
+  );
   const canReview = rawText.trim().length > 0;
+  const selectedSample =
+    FALLBACK_SAMPLES.find((sample) => sample.id === selectedSampleId) ??
+    FALLBACK_SAMPLES[0];
+
+  const handleLoadSelectedSample = () => {
+    if (!selectedSample) {
+      return;
+    }
+    onLoadSample(selectedSample.text, selectedSample.label);
+  };
 
   const isValidHighlight =
     highlightRange !== null &&
@@ -64,15 +78,23 @@ export function OriginalRequestPanel({
   const activeRange = isValidHighlight ? highlightRange : null;
 
   useEffect(() => {
+    if (mode !== 'reviewed' || !activeRange) {
+      return;
+    }
     if (
-      mode === 'reviewed' &&
-      activeRange &&
       markRef.current &&
       typeof markRef.current.scrollIntoView === 'function'
     ) {
       markRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [mode, activeRange]);
+    if (
+      focusTrigger > 0 &&
+      verbatimContainerRef.current &&
+      typeof verbatimContainerRef.current.focus === 'function'
+    ) {
+      verbatimContainerRef.current.focus({ preventScroll: true });
+    }
+  }, [mode, activeRange, focusTrigger]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && canReview) {
@@ -84,7 +106,7 @@ export function OriginalRequestPanel({
   return (
     <section
       aria-labelledby="original-request-heading"
-      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-20"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2">
@@ -142,16 +164,31 @@ export function OriginalRequestPanel({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">
-              {rawText.length} {rawText.length === 1 ? 'character' : 'characters'}
-            </span>
-
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5 sm:flex-row sm:items-center">
+              <label
+                htmlFor="sample-request-select"
+                className="shrink-0 text-xs font-medium text-slate-700"
+              >
+                Sample:
+              </label>
+              <select
+                id="sample-request-select"
+                value={selectedSampleId}
+                onChange={(event) => setSelectedSampleId(event.target.value)}
+                aria-describedby="sample-request-hint"
+                className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#0F172A] hover:border-slate-400 sm:text-sm"
+              >
+                {FALLBACK_SAMPLES.map((sample) => (
+                  <option key={sample.id} value={sample.id}>
+                    {sample.label}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
-                onClick={() => onLoadSample(FALLBACK_SAMPLE_REQUEST)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] transition-colors hover:bg-slate-50"
+                onClick={handleLoadSelectedSample}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50 sm:text-sm"
               >
                 <Sparkles
                   className="h-4 w-4 shrink-0 text-[#1E3A8A]"
@@ -159,6 +196,18 @@ export function OriginalRequestPanel({
                 />
                 <span>Load Sample</span>
               </button>
+            </div>
+            {selectedSample && (
+              <p id="sample-request-hint" className="text-[11px] text-slate-500">
+                Synthetic demo: {selectedSample.description}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-slate-500">
+                {rawText.length}{' '}
+                {rawText.length === 1 ? 'character' : 'characters'}
+              </span>
 
               <button
                 type="button"
@@ -195,6 +244,7 @@ export function OriginalRequestPanel({
           )}
 
           <div
+            ref={verbatimContainerRef}
             tabIndex={0}
             aria-label="Verbatim client message"
             className="min-h-[210px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-[#F8FAFC] p-4 font-sans text-sm leading-relaxed text-[#0F172A] sm:min-h-[280px]"
