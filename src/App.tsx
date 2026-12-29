@@ -22,6 +22,7 @@ import {
   ReviewCards,
   type TagOverrideUpdate,
 } from './components/ReviewCards';
+import { StressTestDrawer } from './components/StressTestDrawer';
 import { QUESTION_PRIORITY } from './data/questionTemplates';
 import { analyzeRequest } from './engine/analyzeRequest';
 import type { ChecklistField, ReviewResult } from './types/brief';
@@ -224,6 +225,8 @@ export default function App() {
   const [focusTrigger, setFocusTrigger] = useState<number>(0);
   const [notice, setNotice] = useState<string>('');
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [isStressTestOpen, setIsStressTestOpen] = useState<boolean>(false);
+  const stressTestButtonRef = useRef<HTMLButtonElement | null>(null);
   const tabRefs = useRef<Partial<Record<ScopeTab, HTMLButtonElement | null>>>(
     {},
   );
@@ -566,6 +569,8 @@ export default function App() {
         onToggleSessionOnly={handleToggleSessionOnly}
         onClearData={handleClearData}
         hasData={hasData}
+        onOpenStressTest={() => setIsStressTestOpen(true)}
+        stressTestButtonRef={stressTestButtonRef}
       />
 
       <main
@@ -810,6 +815,12 @@ export default function App() {
           </section>
         </div>
       </main>
+
+      <StressTestDrawer
+        isOpen={isStressTestOpen}
+        onClose={() => setIsStressTestOpen(false)}
+        returnFocusRef={stressTestButtonRef}
+      />
 
       {/* Accessible toast notification for clipboard & reset feedback */}
       {toast && (
