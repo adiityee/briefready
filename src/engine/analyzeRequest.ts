@@ -11,6 +11,8 @@ import { verifyWithProofLock } from './proofLock';
 import { detectEdgeCaseRules, type EdgeCaseRuleMatch } from './rules';
 import { detectVagueWords } from './vagueWords';
 
+export const MAX_INPUT_CHARS = 20000;
+
 function rangesOverlap(
   aStart: number,
   aEnd: number,
@@ -54,7 +56,8 @@ function buildGuardContext(ruleMatches: readonly EdgeCaseRuleMatch[]): FeatureGu
  */
 export function analyzeRequest(rawText: string): ReviewResult {
   const analyzedAt = new Date().toISOString();
-  const { cleanedText, originalText, strippedHeaderCount } = normalizeRequest(rawText);
+  const cappedText = typeof rawText === 'string' ? rawText.slice(0, MAX_INPUT_CHARS) : '';
+  const { cleanedText, originalText, strippedHeaderCount } = normalizeRequest(cappedText);
 
   if (cleanedText.length === 0) {
     const { items, rejectedQuotes } = verifyWithProofLock(
