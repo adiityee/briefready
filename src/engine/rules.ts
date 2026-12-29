@@ -131,20 +131,62 @@ function rangesOverlap(
   return aStart < bEnd && aEnd > bStart;
 }
 
-const CLAUSE_DELIMITER_RE = /[.,;!?\n]/;
+const STRONG_CLAUSE_DELIMITER_RE = /[.!?;\n]/;
 
-function findTrimmedClauseBounds(
+function isWordBoundaryChar(text: string, index: number): boolean {
+  return index < 0 || index >= text.length || !/[A-Za-z0-9_]/.test(text[index]);
+}
+
+function isButKeywordAt(text: string, index: number): boolean {
+  return (
+    index >= 0 &&
+    index + 3 <= text.length &&
+    text.slice(index, index + 3).toLowerCase() === 'but' &&
+    isWordBoundaryChar(text, index - 1) &&
+    isWordBoundaryChar(text, index + 3)
+  );
+}
+
+function isClauseCommaAt(text: string, index: number): boolean {
+  if (text[index] !== ',') {
+    return false;
+  }
+  const prevIsDigit = index > 0 && /\d/.test(text[index - 1]);
+  const nextIsDigit = index + 1 < text.length && /\d/.test(text[index + 1]);
+  return !(prevIsDigit && nextIsDigit);
+}
+
+/**
+ * Returns the trimmed `[start, end]` bounds of the clause enclosing `[start, end]`,
+ * splitting on `.`, `!`, `?`, `;`, newline, non-numeric `,`, and standalone `but`.
+ * Never splits inside `[start, end]` itself.
+ */
+export function findClauseBounds(
   text: string,
   start: number,
   end: number,
 ): { start: number; end: number } {
   let clauseStart = start;
-  while (clauseStart > 0 && !CLAUSE_DELIMITER_RE.test(text[clauseStart - 1])) {
+  while (clauseStart > 0) {
+    const prev = clauseStart - 1;
+    if (STRONG_CLAUSE_DELIMITER_RE.test(text[prev]) || isClauseCommaAt(text, prev)) {
+      break;
+    }
+    if (prev >= 2 && isButKeywordAt(text, prev - 2)) {
+      break;
+    }
     clauseStart -= 1;
   }
 
   let clauseEnd = end;
-  while (clauseEnd < text.length && !CLAUSE_DELIMITER_RE.test(text[clauseEnd])) {
+  while (clauseEnd < text.length) {
+    if (
+      STRONG_CLAUSE_DELIMITER_RE.test(text[clauseEnd]) ||
+      isClauseCommaAt(text, clauseEnd) ||
+      isButKeywordAt(text, clauseEnd)
+    ) {
+      break;
+    }
     clauseEnd += 1;
   }
 
@@ -179,7 +221,7 @@ function mergeTentativeScopeClauses(
       continue;
     }
 
-    const bounds = findTrimmedClauseBounds(text, match.start, match.end);
+    const bounds = findClauseBounds(text, match.start, match.end);
     const key = `${bounds.start}:${bounds.end}`;
     const existing = grouped.get(key);
     if (existing) {

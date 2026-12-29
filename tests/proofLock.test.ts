@@ -492,12 +492,19 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
       {
         text: 'Payment baad mein',
         quote: 'Payment',
+        mergedQuote: 'Payment baad mein',
         field: 'features',
         ruleId: 'tentative_scope',
       },
     ];
 
-    for (const { text, quote, field, ruleId } of cases) {
+    for (const { text, quote, mergedQuote, field, ruleId } of cases as Array<{
+      text: string;
+      quote: string;
+      mergedQuote?: string;
+      field: BriefItem['field'];
+      ruleId: 'negation_guard' | 'tentative_scope';
+    }>) {
       const start = text.indexOf(quote);
       const end = start + quote.length;
 
@@ -515,13 +522,24 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
       const result = analyzeRequest(text);
       expect(result.rejectedQuotes).toEqual([]);
       expect(result.items.filter((i) => i.status === 'confirmed')).toEqual([]);
-      const downgraded = result.items.find((i) => i.field === field && i.quote === quote);
+      const expectedQuote = mergedQuote ?? quote;
+      const expectedStart = text.indexOf(expectedQuote);
+      const expectedEnd = expectedStart + expectedQuote.length;
+      const downgraded = result.items.find(
+        (i) => i.field === field && i.quote === expectedQuote,
+      );
       expect(downgraded?.status).toBe('unclear');
       expect(downgraded?.ruleId).toBe(ruleId);
-      expect(downgraded?.start).toBe(start);
-      expect(downgraded?.end).toBe(end);
+      expect(downgraded?.start).toBe(expectedStart);
+      expect(downgraded?.end).toBe(expectedEnd);
       expect(downgraded?.question).toBeTruthy();
-      expect(text.slice(downgraded!.start!, downgraded!.end!)).toBe(quote);
+      expect(text.slice(downgraded!.start!, downgraded!.end!)).toBe(expectedQuote);
+      if (mergedQuote) {
+        expect(downgraded?.value).toBe(quote);
+        expect(
+          downgraded?.checks?.some((c) => c.id === 'not_tentative' && !c.passed && Boolean(c.note)),
+        ).toBe(true);
+      }
     }
   });
 

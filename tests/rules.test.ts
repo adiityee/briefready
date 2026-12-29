@@ -464,22 +464,97 @@ describe('Hinglish patterns', () => {
     expect(deadline?.quote).toBe('mahine ke end tak');
   });
 
-  it('detects baad mein as tentative scope and merges with maybe in the same clause', () => {
-    const standalone = 'Blog baad mein add karenge.';
+  it('detects baad mein as tentative scope and merges same-clause tentative features', () => {
+    const standalone = 'Blog baad mein add karenge';
     const standaloneResult = analyzeRequest(standalone);
     assertProofLock(standalone, standaloneResult);
     expect(standaloneResult.items.filter((i) => i.status === 'confirmed')).toEqual([]);
-    const tentativeItems = standaloneResult.items.filter((i) => i.ruleId === 'tentative_scope');
-    expect(tentativeItems.map((i) => i.quote)).toEqual(['Blog', 'baad mein']);
-    expect(tentativeItems.every((i) => i.status === 'unclear')).toBe(true);
-    expect(tentativeItems[0].checks?.some((c) => c.id === 'not_tentative' && !c.passed)).toBe(true);
+    const standaloneFeatures = standaloneResult.items.filter((i) => i.field === 'features');
+    expect(standaloneFeatures).toHaveLength(1);
+    expect(standaloneFeatures[0]).toMatchObject({
+      status: 'unclear',
+      ruleId: 'tentative_scope',
+      value: 'Blog',
+      quote: 'Blog baad mein add karenge',
+    });
+    expect(
+      standaloneFeatures[0].checks?.some(
+        (c) => c.id === 'not_tentative' && !c.passed && Boolean(c.note),
+      ),
+    ).toBe(true);
+
+    const maybeBlog = 'Maybe add a blog later';
+    const maybeBlogResult = analyzeRequest(maybeBlog);
+    assertProofLock(maybeBlog, maybeBlogResult);
+    expect(maybeBlogResult.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+    const maybeFeatures = maybeBlogResult.items.filter((i) => i.field === 'features');
+    expect(maybeFeatures).toHaveLength(1);
+    expect(maybeFeatures[0]).toMatchObject({
+      status: 'unclear',
+      ruleId: 'tentative_scope',
+      value: 'blog',
+      quote: 'Maybe add a blog later',
+    });
+    expect(
+      maybeFeatures[0].checks?.some(
+        (c) => c.id === 'not_tentative' && !c.passed && Boolean(c.note),
+      ),
+    ).toBe(true);
+
+    const separateClauses = 'Add booking. Maybe blog later.';
+    const separateResult = analyzeRequest(separateClauses);
+    assertProofLock(separateClauses, separateResult);
+    const separateFeatures = separateResult.items.filter((i) => i.field === 'features');
+    expect(separateFeatures).toHaveLength(2);
+    expect(separateFeatures[0]).toMatchObject({
+      status: 'confirmed',
+      value: 'booking',
+      quote: 'booking',
+    });
+    expect(separateFeatures[1]).toMatchObject({
+      status: 'unclear',
+      ruleId: 'tentative_scope',
+      value: 'blog',
+      quote: 'Maybe blog later',
+    });
+    expect(
+      separateFeatures[1].checks?.some(
+        (c) => c.id === 'not_tentative' && !c.passed && Boolean(c.note),
+      ),
+    ).toBe(true);
+
+    const butSplit = 'Add booking but blog baad mein add karenge.';
+    const butResult = analyzeRequest(butSplit);
+    assertProofLock(butSplit, butResult);
+    const butFeatures = butResult.items.filter((i) => i.field === 'features');
+    expect(butFeatures).toHaveLength(2);
+    expect(butFeatures[0]).toMatchObject({
+      status: 'confirmed',
+      value: 'booking',
+      quote: 'booking',
+    });
+    expect(butFeatures[1]).toMatchObject({
+      status: 'unclear',
+      ruleId: 'tentative_scope',
+      value: 'blog',
+      quote: 'blog baad mein add karenge',
+    });
 
     const merged = 'Maybe blog baad mein add karenge.';
     const mergedResult = analyzeRequest(merged);
     assertProofLock(merged, mergedResult);
     const mergedTentative = mergedResult.items.filter((i) => i.ruleId === 'tentative_scope');
     expect(mergedTentative).toHaveLength(1);
-    expect(mergedTentative[0].quote).toBe('Maybe blog baad mein add karenge');
+    expect(mergedTentative[0]).toMatchObject({
+      status: 'unclear',
+      value: 'blog',
+      quote: 'Maybe blog baad mein add karenge',
+    });
+    expect(
+      mergedTentative[0].checks?.some(
+        (c) => c.id === 'not_tentative' && !c.passed && Boolean(c.note),
+      ),
+    ).toBe(true);
     expect(mergedResult.items.filter((i) => i.status === 'confirmed')).toEqual([]);
   });
 

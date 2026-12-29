@@ -543,7 +543,7 @@ export function verifyWithProofLock(
 ): ProofLockResult {
   const rejectedQuotes: string[] = [];
 
-  const items = candidates.map((item) => {
+  const items: BriefItem[] = candidates.map((item): BriefItem => {
     if (item.status === 'missing') {
       return item;
     }
@@ -558,8 +558,11 @@ export function verifyWithProofLock(
     }
     recordCheck(checks, { id: 'exact_quote', passed: true });
 
-    // Step B.2: Supported-value check for confirmed claims
-    if (item.status === 'confirmed') {
+    // Step B.2: Supported-value check for confirmed claims and merged tentative claims
+    if (
+      item.status === 'confirmed' ||
+      (item.status === 'unclear' && item.ruleId === 'tentative_scope')
+    ) {
       if (!isValueSupportedByQuote(item.value, item.quote)) {
         const reason =
           'Claim dropped because its value contains details not supported by the source quote.';
@@ -579,6 +582,23 @@ export function verifyWithProofLock(
         item.end!,
         checks,
       );
+    }
+
+    // Keep tentative_scope items unclear while recording the actual negation/tentative check
+    if (item.status === 'unclear' && item.ruleId === 'tentative_scope') {
+      const checked = applyClarityAndNegationCheck(
+        item,
+        originalText,
+        item.quote,
+        item.start!,
+        item.end!,
+        checks,
+      );
+      if (checked.status === 'unclear') {
+        return checked;
+      }
+      recordCheck(checks, { id: 'not_tentative', passed: false, note: item.reason });
+      return { ...item, status: 'unclear', checks };
     }
 
     return { ...item, checks };
