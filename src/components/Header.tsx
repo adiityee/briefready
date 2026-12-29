@@ -1,10 +1,13 @@
-import { Lock, ShieldCheck, Trash2 } from 'lucide-react';
+import type { RefObject } from 'react';
+import { Lock, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 
 interface HeaderProps {
   sessionOnly: boolean;
   onToggleSessionOnly: () => void;
   onClearData: () => void;
   hasData: boolean;
+  onOpenStressTest: () => void;
+  stressTestButtonRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function Header({
@@ -12,6 +15,8 @@ export function Header({
   onToggleSessionOnly,
   onClearData,
   hasData,
+  onOpenStressTest,
+  stressTestButtonRef,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white">
@@ -36,6 +41,16 @@ export function Header({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            ref={stressTestButtonRef}
+            type="button"
+            onClick={onOpenStressTest}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#1E3A8A]/25 bg-blue-50 px-3 text-xs font-medium text-[#1E3A8A] transition-colors duration-150 hover:border-[#1E3A8A]/45 hover:bg-blue-100 sm:min-h-[36px]"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Try to fool Proof Lock</span>
+          </button>
+
           <button
             type="button"
             role="switch"

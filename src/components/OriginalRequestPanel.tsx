@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   FileText,
   PencilLine,
   SearchCheck,
@@ -7,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { SAMPLE_REQUESTS } from '../data/samples';
+import { MAX_INPUT_CHARS } from '../engine/analyzeRequest';
 import type { BriefItem, ItemStatus } from '../types/brief';
 import { segmentSpans } from '../utils/spans';
 
@@ -70,6 +72,8 @@ export function OriginalRequestPanel({
   );
 
   const canReview = rawText.trim().length > 0;
+  const exceedsMaxChars = rawText.length > MAX_INPUT_CHARS;
+  const maxCharsLabel = MAX_INPUT_CHARS.toLocaleString('en-US');
   const selectedSample =
     SAMPLE_REQUESTS.find((sample) => sample.id === selectedSampleId) ??
     SAMPLE_REQUESTS[0];
@@ -208,11 +212,32 @@ export function OriginalRequestPanel({
               value={rawText}
               onChange={(event) => onRawTextChange(event.target.value)}
               onKeyDown={handleKeyDown}
-              aria-describedby="client-request-hint"
+              aria-describedby={
+                exceedsMaxChars
+                  ? 'client-request-hint input-char-limit-notice'
+                  : 'client-request-hint'
+              }
               placeholder="e.g., Build a modern website quickly with a contact form..."
               rows={8}
               className="min-h-[200px] w-full flex-1 resize-y rounded-lg border border-[#E2E8F0] bg-white px-3 py-3 text-sm leading-relaxed text-[#0F172A] placeholder:text-[#475569] transition-colors duration-150 hover:border-[#475569] sm:min-h-[240px]"
             />
+            {exceedsMaxChars && (
+              <div
+                id="input-char-limit-notice"
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-[#92400E]/30 bg-[#FFFBEB] px-3 py-2 text-xs font-medium leading-relaxed text-[#92400E]"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  Input exceeds the {maxCharsLabel}-character limit (
+                  {rawText.length.toLocaleString('en-US')} chars) — only the
+                  first {maxCharsLabel} characters will be reviewed.
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3">
@@ -255,9 +280,16 @@ export function OriginalRequestPanel({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-xs text-[#475569]">
-                {rawText.length}{' '}
-                {rawText.length === 1 ? 'char' : 'chars'}
+              <span
+                className={`font-mono text-xs ${
+                  exceedsMaxChars
+                    ? 'font-semibold text-[#92400E]'
+                    : 'text-[#475569]'
+                }`}
+              >
+                {exceedsMaxChars
+                  ? `${rawText.length.toLocaleString('en-US')} / ${maxCharsLabel} chars`
+                  : `${rawText.length} ${rawText.length === 1 ? 'char' : 'chars'}`}
               </span>
 
               <button
@@ -274,6 +306,24 @@ export function OriginalRequestPanel({
         </div>
       ) : (
         <div className="flex flex-1 flex-col gap-3 p-5">
+          {exceedsMaxChars && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-[#92400E]/30 bg-[#FFFBEB] px-3 py-2 text-xs font-medium leading-relaxed text-[#92400E]"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                Input exceeded the {maxCharsLabel}-character limit (
+                {rawText.length.toLocaleString('en-US')} chars) — only the first{' '}
+                {maxCharsLabel} characters are shown and reviewed. Click Edit
+                Request to shorten or split it.
+              </span>
+            </div>
+          )}
+
           {hasActiveRange && activeItem ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#475569]">
               <span className="min-w-0 truncate">

@@ -17,9 +17,10 @@ import {
   ReviewCards,
   type TagOverrideUpdate,
 } from './components/ReviewCards';
+import { StressTestDrawer } from './components/StressTestDrawer';
 import { QUESTION_PRIORITY } from './data/questionTemplates';
 import { SAMPLE_REQUESTS } from './data/samples';
-import { analyzeRequest } from './engine/analyzeRequest';
+import { MAX_INPUT_CHARS, analyzeRequest } from './engine/analyzeRequest';
 import type { ChecklistField, ReviewResult } from './types/brief';
 import {
   BRIEF_FIELD_META,
@@ -224,6 +225,8 @@ export default function App() {
   const [cardFocusTrigger, setCardFocusTrigger] = useState<number>(0);
   const [notice, setNotice] = useState<string>('');
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [isStressTestOpen, setIsStressTestOpen] = useState<boolean>(false);
+  const stressTestButtonRef = useRef<HTMLButtonElement | null>(null);
   const tabRefs = useRef<Partial<Record<ScopeTab, HTMLButtonElement | null>>>(
     {},
   );
@@ -241,7 +244,7 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    if (!activeItemId) {
+    if (!activeItemId || isStressTestOpen) {
       return;
     }
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
@@ -251,7 +254,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [activeItemId]);
+  }, [activeItemId, isStressTestOpen]);
 
   const effectiveMode: 'input' | 'reviewed' =
     mode === 'reviewed' && reviewResult !== null ? 'reviewed' : 'input';
@@ -316,6 +319,11 @@ export default function App() {
     const noticeParts = prefixMessage
       ? [prefixMessage]
       : [`Review ready: ${result.items.length} scope items checked.`];
+    if (inputText.length > MAX_INPUT_CHARS) {
+      noticeParts.push(
+        `Only the first ${MAX_INPUT_CHARS.toLocaleString('en-US')} characters were reviewed.`,
+      );
+    }
     if (result.strippedHeaderCount > 0) {
       noticeParts.push(
         `${result.strippedHeaderCount} forwarded header ${result.strippedHeaderCount === 1 ? 'line' : 'lines'} stripped.`,
@@ -608,6 +616,8 @@ export default function App() {
         onToggleSessionOnly={handleToggleSessionOnly}
         onClearData={handleClearData}
         hasData={hasData}
+        onOpenStressTest={() => setIsStressTestOpen(true)}
+        stressTestButtonRef={stressTestButtonRef}
       />
 
       <main
@@ -849,6 +859,12 @@ export default function App() {
           </section>
         </div>
       </main>
+
+      <StressTestDrawer
+        isOpen={isStressTestOpen}
+        onClose={() => setIsStressTestOpen(false)}
+        returnFocusRef={stressTestButtonRef}
+      />
 
       {/* Level-2 toast notification (zero layout jump) */}
       {toast && (
