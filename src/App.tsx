@@ -32,6 +32,7 @@ import {
   getFallbackQuestion,
   type EditableQuestion,
 } from './utils/briefHelpers';
+import { applyOverride } from './utils/override';
 import {
   STORAGE_KEYS,
   clearAllData,
@@ -94,7 +95,17 @@ function readStoredReview(): ReviewResult | null {
       typeof parsed.originalText === 'string' &&
       Array.isArray(parsed.items)
     ) {
-      return parsed as ReviewResult;
+      const candidate = parsed as Partial<ReviewResult>;
+      return {
+        ...(parsed as ReviewResult),
+        strippedHeaderCount:
+          typeof candidate.strippedHeaderCount === 'number'
+            ? candidate.strippedHeaderCount
+            : 0,
+        rejectedQuotes: Array.isArray(candidate.rejectedQuotes)
+          ? candidate.rejectedQuotes
+          : [],
+      };
     }
     return null;
   } catch {
@@ -344,17 +355,14 @@ export default function App() {
     const existingItem = reviewResult.items.find((item) => item.id === itemId);
     const updatedItemLabel = existingItem?.label ?? 'Item';
 
+    const updatedItem = existingItem
+      ? applyOverride(existingItem, update.status, update.value)
+      : null;
+
     const nextResult: ReviewResult = {
       ...reviewResult,
       items: reviewResult.items.map((item) =>
-        item.id === itemId
-          ? {
-              ...item,
-              status: update.status,
-              value: update.value,
-              userEdited: true,
-            }
-          : item,
+        item.id === itemId && updatedItem ? updatedItem : item,
       ),
     };
 
@@ -400,7 +408,10 @@ export default function App() {
       setItem(STORAGE_KEYS.QUESTIONS_STATE, JSON.stringify(nextQuestions));
     }
 
-    if (update.status === 'missing' && activeItemId === itemId) {
+    if (
+      activeItemId === itemId &&
+      (update.status === 'missing' || updatedItem?.quote === null)
+    ) {
       setActiveItemId(null);
     }
     setNotice(`Updated ${updatedItemLabel} to ${update.status} (manual edit).`);
@@ -614,12 +625,6 @@ export default function App() {
                   Scope Brief
                 </h2>
               </div>
-
-              {reviewResult && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  Placeholder preview
-                </span>
-              )}
             </div>
 
             {!reviewResult ? (

@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   Copy,
   HelpCircle,
+  PencilLine,
   RotateCcw,
 } from 'lucide-react';
 import type { BriefItem, ChecklistField, ItemStatus, ReviewResult } from '../types/brief';
@@ -12,6 +13,7 @@ import {
   BRIEF_FIELD_META,
   DELIVERABLES_CHECKLIST_FIELDS,
 } from '../utils/briefHelpers';
+import { isUnquotedManualEdit } from '../utils/override';
 
 const BRIEF_FIELD_ORDER: readonly ChecklistField[] = [
   'deliverable',
@@ -106,35 +108,67 @@ export function EditableBriefPanel({
   });
   const canReset = hasBriefEdits || hasChecklistDiff;
 
-  const confirmedFieldCount = BRIEF_FIELD_ORDER.filter((field) => {
+  const getFieldProvenance = (field: ChecklistField) => {
     const item = getItemForField(reviewResult.items, field);
-    return item?.status === 'confirmed';
+    const status = getEffectiveStatus(item);
+    const detectedValue = getDetectedBriefValue(item);
+    const rawOverride = briefEdits[field];
+    const hasBriefOverride =
+      rawOverride !== undefined &&
+      rawOverride.trim() !== detectedValue &&
+      !(detectedValue === 'To be confirmed' && rawOverride.trim() === '');
+    const isUnquotedConfirmed =
+      item !== null &&
+      item.status === 'confirmed' &&
+      isUnquotedManualEdit(item, reviewResult.originalText);
+    const isUserWritten = hasBriefOverride || isUnquotedConfirmed;
+    const hideConfirmedBadge = status === 'confirmed' && isUserWritten;
+    return {
+      item,
+      status,
+      detectedValue,
+      rawOverride,
+      hasBriefOverride,
+      isUserWritten,
+      hideConfirmedBadge,
+    };
+  };
+
+  const confirmedFieldCount = BRIEF_FIELD_ORDER.filter((field) => {
+    const { status, isUserWritten } = getFieldProvenance(field);
+    return status === 'confirmed' && !isUserWritten;
   }).length;
+
+  const userWrittenCount = BRIEF_FIELD_ORDER.filter(
+    (field) => getFieldProvenance(field).isUserWritten,
+  ).length;
 
   const buildBriefMarkdown = (): string => {
     const lines: string[] = [
       '# Project Scope Brief',
       '',
-      'Only confirmed facts are pre-filled. Unclear or missing items remain "To be confirmed" until verified.',
+      'Only quote-verified confirmed facts are pre-filled from the client message. User-written values are marked "Your edit". Unclear or missing items remain "To be confirmed" until verified.',
       '',
       '## Scope Details',
     ];
 
     for (const field of BRIEF_FIELD_ORDER) {
-      const item = getItemForField(reviewResult.items, field);
-      const status = getEffectiveStatus(item);
+      const { status, detectedValue, rawOverride, isUserWritten, hideConfirmedBadge } =
+        getFieldProvenance(field);
       const statusLabel = STATUS_BADGE_CONFIG[status].label;
-      const detected = getDetectedBriefValue(item);
-      const override = briefEdits[field];
       const value =
-        override !== undefined
-          ? override.trim().length > 0
-            ? override.trim()
+        rawOverride !== undefined
+          ? rawOverride.trim().length > 0
+            ? rawOverride.trim()
             : 'To be confirmed'
-          : detected;
-      const editedTag = override !== undefined ? ' (edited)' : '';
+          : detectedValue;
+      const tag = hideConfirmedBadge
+        ? 'Your edit'
+        : isUserWritten
+          ? `${statusLabel} — Your edit`
+          : statusLabel;
       lines.push(
-        `- **${BRIEF_FIELD_META[field].label}:** ${value} [${statusLabel}${editedTag}]`,
+        `- **${BRIEF_FIELD_META[field].label}:** ${value} [${tag}]`,
       );
     }
 
@@ -166,7 +200,9 @@ export function EditableBriefPanel({
         <div className="min-w-0">
           <p className="text-xs leading-relaxed text-slate-600">
             Uses <strong className="font-semibold text-[#0F172A]">only confirmed facts</strong>{' '}
-            ({confirmedFieldCount} confirmed). Unclear or missing items explicitly stay{' '}
+            ({confirmedFieldCount} quote-verified
+            {userWrittenCount > 0 ? `, ${userWrittenCount} your edit` : ''}). Unclear or missing
+            items explicitly stay{' '}
             <strong className="font-semibold text-[#0F172A]">&ldquo;To be confirmed&rdquo;</strong>{' '}
             until you edit them.
           </p>
@@ -198,17 +234,22 @@ export function EditableBriefPanel({
       <div className="space-y-3" aria-label="Draft brief fields">
         {BRIEF_FIELD_ORDER.map((field) => {
           const meta = BRIEF_FIELD_META[field];
-          const item = getItemForField(reviewResult.items, field);
-          const status = getEffectiveStatus(item);
+          const {
+            status,
+            detectedValue,
+            rawOverride,
+            isUserWritten,
+            hideConfirmedBadge,
+          } = getFieldProvenance(field);
           const badge = STATUS_BADGE_CONFIG[status];
           const BadgeIcon = badge.Icon;
-          const detectedValue = getDetectedBriefValue(item);
-          const isEdited = briefEdits[field] !== undefined;
-          const displayValue = isEdited ? (briefEdits[field] ?? '') : detectedValue;
+          const displayValue =
+            rawOverride !== undefined ? rawOverride : detectedValue;
           const isTbc =
             displayValue.trim().toLowerCase() === 'to be confirmed';
           const inputId = `brief-field-${field}`;
           const hintId = `brief-hint-${field}`;
+          const showHint = isUserWritten || status !== 'confirmed';
 
           return (
             <div
@@ -216,26 +257,29 @@ export function EditableBriefPanel({
               className="rounded-lg border border-slate-200 bg-[#F8FAFC]/60 p-3"
             >
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label
-                    htmlFor={inputId}
-                    className="text-xs font-semibold text-[#0F172A] sm:text-sm"
-                  >
-                    {meta.label}
-                  </label>
-                  {isEdited && (
-                    <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-[#1E3A8A]">
-                      Edited
+                <label
+                  htmlFor={inputId}
+                  className="text-xs font-semibold text-[#0F172A] sm:text-sm"
+                >
+                  {meta.label}
+                </label>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isUserWritten && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#1E3A8A]/25 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-[#1E3A8A]">
+                      <PencilLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Your edit</span>
+                    </span>
+                  )}
+                  {!hideConfirmedBadge && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${badge.badgeClass}`}
+                    >
+                      <BadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{badge.label}</span>
                     </span>
                   )}
                 </div>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${badge.badgeClass}`}
-                >
-                  <BadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{badge.label}</span>
-                </span>
               </div>
 
               {meta.multiline ? (
@@ -245,7 +289,7 @@ export function EditableBriefPanel({
                   value={displayValue}
                   onChange={(event) => onEditField(field, event.target.value)}
                   placeholder={meta.placeholder}
-                  aria-describedby={status !== 'confirmed' ? hintId : undefined}
+                  aria-describedby={showHint ? hintId : undefined}
                   className={`w-full resize-y rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm leading-relaxed hover:border-slate-400 ${
                     isTbc ? 'italic text-slate-600' : 'text-[#0F172A]'
                   }`}
@@ -257,18 +301,20 @@ export function EditableBriefPanel({
                   value={displayValue}
                   onChange={(event) => onEditField(field, event.target.value)}
                   placeholder={meta.placeholder}
-                  aria-describedby={status !== 'confirmed' ? hintId : undefined}
+                  aria-describedby={showHint ? hintId : undefined}
                   className={`w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm hover:border-slate-400 ${
                     isTbc ? 'italic text-slate-600' : 'text-[#0F172A]'
                   }`}
                 />
               )}
 
-              {status !== 'confirmed' && !isEdited && (
+              {showHint && (
                 <p id={hintId} className="mt-1 text-[11px] text-slate-500">
-                  {status === 'unclear'
-                    ? 'Detected wording was vague — confirm with client before locking scope.'
-                    : 'Not mentioned in original request — marked "To be confirmed".'}
+                  {isUserWritten
+                    ? 'Your edit — not taken from the client message.'
+                    : status === 'unclear'
+                      ? 'Detected wording was vague — confirm with client before locking scope.'
+                      : 'Not mentioned in original request — marked "To be confirmed".'}
                 </p>
               )}
             </div>
@@ -302,17 +348,17 @@ export function EditableBriefPanel({
         <ul className="space-y-2">
           {DELIVERABLES_CHECKLIST_FIELDS.map((field) => {
             const meta = BRIEF_FIELD_META[field];
-            const item = getItemForField(reviewResult.items, field);
-            const status = getEffectiveStatus(item);
+            const { item, status, detectedValue, rawOverride, isUserWritten, hideConfirmedBadge } =
+              getFieldProvenance(field);
             const badge = STATUS_BADGE_CONFIG[status];
             const BadgeIcon = badge.Icon;
             const isChecked =
               checklistState[field] ?? item?.status === 'confirmed';
             const checkboxId = `checklist-${field}`;
             const currentValue =
-              briefEdits[field] !== undefined
-                ? briefEdits[field]?.trim() || 'To be confirmed'
-                : getDetectedBriefValue(item);
+              rawOverride !== undefined
+                ? rawOverride.trim() || 'To be confirmed'
+                : detectedValue;
 
             return (
               <li
@@ -348,12 +394,22 @@ export function EditableBriefPanel({
                   </span>
                 </label>
 
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.badgeClass}`}
-                >
-                  <BadgeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{badge.label}</span>
-                </span>
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  {isUserWritten && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#1E3A8A]/25 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A]">
+                      <PencilLine className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Your edit</span>
+                    </span>
+                  )}
+                  {!hideConfirmedBadge && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.badgeClass}`}
+                    >
+                      <BadgeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{badge.label}</span>
+                    </span>
+                  )}
+                </div>
               </li>
             );
           })}

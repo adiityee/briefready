@@ -7,11 +7,13 @@ import {
   HelpCircle,
   Mail,
   Pencil,
+  PencilLine,
   Plus,
   Quote,
   ShieldAlert,
 } from 'lucide-react';
 import type { BriefItem, ItemStatus, ReviewResult } from '../types/brief';
+import { hasVerifiedQuote, isUnquotedManualEdit } from '../utils/override';
 
 const STATUS_ORDER: readonly ItemStatus[] = ['confirmed', 'unclear', 'missing'];
 
@@ -67,20 +69,6 @@ function isMissingPlaceholderValue(value: string): boolean {
   return value === 'To be confirmed' || value === 'Not specified';
 }
 
-function hasVerifiedQuote(item: BriefItem, originalText: string): boolean {
-  return (
-    item.quote !== null &&
-    item.start !== null &&
-    item.end !== null &&
-    Number.isInteger(item.start) &&
-    Number.isInteger(item.end) &&
-    item.start >= 0 &&
-    item.end > item.start &&
-    item.end <= originalText.length &&
-    originalText.slice(item.start, item.end) === item.quote
-  );
-}
-
 export function ReviewCards({
   reviewResult,
   activeItemId,
@@ -98,10 +86,14 @@ export function ReviewCards({
 
   const counts = sortedItems.reduce(
     (acc, item) => {
-      acc[item.status] += 1;
+      if (item.status === 'confirmed' && isUnquotedManualEdit(item, reviewResult.originalText)) {
+        acc.yourEdit += 1;
+      } else {
+        acc[item.status] += 1;
+      }
       return acc;
     },
-    { confirmed: 0, unclear: 0, missing: 0 },
+    { confirmed: 0, unclear: 0, missing: 0, yourEdit: 0 },
   );
 
   const openEditor = (item: BriefItem) => {
@@ -136,8 +128,9 @@ export function ReviewCards({
     closeEditor();
   };
 
-  const strippedCount = reviewResult.strippedHeaderCount;
-  const rejectedCount = reviewResult.rejectedQuotes.length;
+  const strippedCount = reviewResult.strippedHeaderCount ?? 0;
+  const rejectedQuotes = reviewResult.rejectedQuotes ?? [];
+  const rejectedCount = rejectedQuotes.length;
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-5">
@@ -161,6 +154,12 @@ export function ReviewCards({
             </span>
           );
         })}
+        {counts.yourEdit > 0 && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1E3A8A]/25 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1E3A8A]">
+            <PencilLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Your edit: {counts.yourEdit}</span>
+          </span>
+        )}
       </div>
 
       {/* Stripped forwarded email headers notice */}
@@ -208,7 +207,7 @@ export function ReviewCards({
               id="rejected-quotes-list"
               className="space-y-1 border-t border-[#92400E]/15 px-3 py-2 text-xs text-[#92400E]"
             >
-              {reviewResult.rejectedQuotes.map((quote, index) => (
+              {rejectedQuotes.map((quote, index) => (
                 <li
                   key={`${index}-${quote.slice(0, 16)}`}
                   className="break-words rounded bg-white/70 px-2 py-1"
@@ -230,6 +229,12 @@ export function ReviewCards({
             item,
             reviewResult.originalText,
           );
+          const isUnquotedEdit = isUnquotedManualEdit(
+            item,
+            reviewResult.originalText,
+          );
+          const showYourEditInsteadOfBadge =
+            isUnquotedEdit && item.status === 'confirmed';
           const isHighlightable =
             verifiedQuote &&
             (item.status === 'confirmed' || item.status === 'unclear');
@@ -245,19 +250,29 @@ export function ReviewCards({
                   <span className="text-sm font-semibold text-[#0F172A]">
                     {item.label}
                   </span>
-                  {item.userEdited && (
+                  {item.userEdited && !isUnquotedEdit && (
                     <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-[#1E3A8A]">
                       Edited
                     </span>
                   )}
                 </div>
 
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${config.badgeClass}`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{config.label}</span>
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isUnquotedEdit && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#1E3A8A]/25 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-[#1E3A8A]">
+                      <PencilLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Your edit</span>
+                    </span>
+                  )}
+                  {!showYourEditInsteadOfBadge && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${config.badgeClass}`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{config.label}</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
@@ -308,7 +323,9 @@ export function ReviewCards({
               className={`rounded-lg border bg-white transition-colors ${
                 isActive
                   ? 'border-[#1E3A8A] bg-blue-50/30 ring-1 ring-[#1E3A8A]'
-                  : config.cardBorderClass
+                  : showYourEditInsteadOfBadge
+                    ? 'border-[#1E3A8A]/25'
+                    : config.cardBorderClass
               }`}
             >
               {isHighlightable ? (
