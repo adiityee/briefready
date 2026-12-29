@@ -1,5 +1,6 @@
 import type { ChecklistField } from '../types/brief';
 import { FIELD_PRIORITIES } from './checklist';
+import { normalizeApostrophes } from './normalize';
 
 export type EdgeCaseRuleId =
   | 'tentative_scope'
@@ -129,6 +130,93 @@ function rangesOverlap(
   return aStart < bEnd && aEnd > bStart;
 }
 
+const CLAUSE_DELIMITER_RE = /[.,;!?\n]/;
+
+function findTrimmedClauseBounds(
+  text: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  let clauseStart = start;
+  while (clauseStart > 0 && !CLAUSE_DELIMITER_RE.test(text[clauseStart - 1])) {
+    clauseStart -= 1;
+  }
+
+  let clauseEnd = end;
+  while (clauseEnd < text.length && !CLAUSE_DELIMITER_RE.test(text[clauseEnd])) {
+    clauseEnd += 1;
+  }
+
+  while (clauseStart < clauseEnd && /\s/.test(text[clauseStart])) {
+    clauseStart += 1;
+  }
+  while (clauseEnd > clauseStart && /\s/.test(text[clauseEnd - 1])) {
+    clauseEnd -= 1;
+  }
+
+  return { start: clauseStart, end: clauseEnd };
+}
+
+/**
+ * Merges multiple `tentative_scope` matches within the same clause into one
+ * match whose quote spans the entire trimmed clause (e.g. "maybe add a blog later").
+ * Single tentative matches within a clause are left untouched.
+ */
+function mergeTentativeScopeClauses(
+  text: string,
+  matches: readonly EdgeCaseRuleMatch[],
+): EdgeCaseRuleMatch[] {
+  const nonTentative: EdgeCaseRuleMatch[] = [];
+  const grouped = new Map<
+    string,
+    { start: number; end: number; items: EdgeCaseRuleMatch[] }
+  >();
+
+  for (const match of matches) {
+    if (match.ruleId !== 'tentative_scope') {
+      nonTentative.push(match);
+      continue;
+    }
+
+    const bounds = findTrimmedClauseBounds(text, match.start, match.end);
+    const key = `${bounds.start}:${bounds.end}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.items.push(match);
+    } else {
+      grouped.set(key, {
+        start: bounds.start,
+        end: bounds.end,
+        items: [match],
+      });
+    }
+  }
+
+  const mergedTentative: EdgeCaseRuleMatch[] = [];
+  for (const group of grouped.values()) {
+    if (group.items.length === 1) {
+      mergedTentative.push(group.items[0]);
+      continue;
+    }
+
+    const clauseQuote = text.slice(group.start, group.end);
+    if (clauseQuote.length === 0) {
+      mergedTentative.push(...group.items);
+      continue;
+    }
+
+    const first = group.items[0];
+    mergedTentative.push({
+      ...first,
+      quote: clauseQuote,
+      start: group.start,
+      end: group.end,
+    });
+  }
+
+  return [...nonTentative, ...mergedTentative];
+}
+
 /**
  * Runs all 7 deterministic edge-case regex rules using fresh `RegExp` instances
  * with `matchAll` so no stateful `/g` regex is ever reused across calls.
@@ -139,12 +227,13 @@ export function detectEdgeCaseRules(text: string): EdgeCaseRuleMatch[] {
     return [];
   }
 
+  const matchText = normalizeApostrophes(text);
   const rawMatches: EdgeCaseRuleMatch[] = [];
 
   for (const spec of EDGE_CASE_RULE_SPECS) {
     const regex = new RegExp(spec.pattern, spec.flags);
 
-    for (const match of text.matchAll(regex)) {
+    for (const match of matchText.matchAll(regex)) {
       const start = match.index;
       if (typeof start !== 'number') {
         continue;
@@ -154,7 +243,7 @@ export function detectEdgeCaseRules(text: string): EdgeCaseRuleMatch[] {
       const end = start + rawQuote.length;
       const verifiedQuote = text.slice(start, end);
 
-      if (verifiedQuote.length === 0 || verifiedQuote !== rawQuote) {
+      if (verifiedQuote.length === 0 || matchText.slice(start, end) !== rawQuote) {
         continue;
       }
 
@@ -188,6 +277,7 @@ export function detectEdgeCaseRules(text: string): EdgeCaseRuleMatch[] {
     );
   });
 
-  deduped.sort((a, b) => a.start - b.start || a.end - b.end);
-  return deduped;
+  const merged = mergeTentativeScopeClauses(text, deduped);
+  merged.sort((a, b) => a.start - b.start || a.end - b.end);
+  return merged;
 }

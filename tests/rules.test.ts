@@ -22,21 +22,37 @@ function assertProofLock(originalText: string, result: ReturnType<typeof analyze
 }
 
 describe('detectEdgeCaseRules — all 7 verified patterns', () => {
-  it('1. matches tentative_scope phrases case-insensitively', () => {
-    const text = 'Maybe add a gallery later, might add chat eventually, if possible in Phase 2.';
-    const matches = detectEdgeCaseRules(text).filter((m) => m.ruleId === 'tentative_scope');
+  it('1. merges multiple tentative_scope matches in the same clause into one clause quote', () => {
+    const singleClause = 'maybe add a blog later';
+    const singleClauseMatches = detectEdgeCaseRules(singleClause).filter(
+      (m) => m.ruleId === 'tentative_scope',
+    );
+    expect(singleClauseMatches).toHaveLength(1);
+    expect(singleClauseMatches[0].quote).toBe('maybe add a blog later');
+    expect(
+      singleClause.slice(singleClauseMatches[0].start, singleClauseMatches[0].end),
+    ).toBe('maybe add a blog later');
 
-    expect(matches.map((m) => m.quote)).toEqual([
-      'Maybe',
-      'later',
-      'might',
-      'eventually',
-      'if possible',
-      'Phase 2',
+    const multiClause =
+      'Maybe add a gallery later, might add chat eventually, if possible in Phase 2.';
+    const multiClauseMatches = detectEdgeCaseRules(multiClause).filter(
+      (m) => m.ruleId === 'tentative_scope',
+    );
+
+    expect(multiClauseMatches.map((m) => m.quote)).toEqual([
+      'Maybe add a gallery later',
+      'might add chat eventually',
+      'if possible in Phase 2',
     ]);
-    for (const m of matches) {
-      expect(text.slice(m.start, m.end)).toBe(m.quote);
+    for (const m of multiClauseMatches) {
+      expect(multiClause.slice(m.start, m.end)).toBe(m.quote);
     }
+
+    const soloMatchText = 'Maybe add a gallery.';
+    const soloMatches = detectEdgeCaseRules(soloMatchText).filter(
+      (m) => m.ruleId === 'tentative_scope',
+    );
+    expect(soloMatches.map((m) => m.quote)).toEqual(['Maybe']);
   });
 
   it('2. matches negated_style phrases', () => {
@@ -59,6 +75,8 @@ describe('detectEdgeCaseRules — all 7 verified patterns', () => {
     const text = [
       'Like Apple in layout.',
       'Something similar to Linear.',
+      'something like Airbnb',
+      'I would like Notion',
       'I would like Stripe integration.',
       "We'd like Notion style.",
       'Make it like modern websites.',
@@ -70,6 +88,7 @@ describe('detectEdgeCaseRules — all 7 verified patterns', () => {
     expect(matches.map((m) => m.quote)).toEqual([
       'Like Apple',
       'similar to Linear',
+      'like Airbnb',
       'like Figma',
     ]);
     for (const m of matches) {
@@ -249,6 +268,42 @@ describe('extractFacts — all 8 deterministic extractors', () => {
       expect(text.slice(fact.start, fact.end)).toBe(fact.quote);
     }
   });
+
+  it('rejects feature lists like "blog, contact form" as pages while detecting clear page lists', () => {
+    const featureListText = "We don't want a blog, contact form or booking.";
+    expect(
+      extractFacts(featureListText).filter((f) => f.field === 'pages'),
+    ).toEqual([]);
+
+    expect(
+      extractFacts('Need a blog, contact form, and booking.').filter(
+        (f) => f.field === 'pages',
+      ),
+    ).toEqual([]);
+
+    expect(
+      extractFacts('Include blog, contact, and booking.').filter(
+        (f) => f.field === 'pages',
+      ),
+    ).toEqual([]);
+
+    const clearPages = extractFacts('Pages: Home, About, Contact.').filter(
+      (f) => f.field === 'pages',
+    );
+    expect(clearPages.map((f) => f.quote)).toEqual(['Home, About, Contact']);
+
+    const explicitContactPage = extractFacts(
+      'Build Home, About, Services, Contact page.',
+    ).filter((f) => f.field === 'pages');
+    expect(explicitContactPage.map((f) => f.quote)).toEqual([
+      'Home, About, Services, Contact page',
+    ]);
+
+    const blogWithContactPage = extractFacts('Include blog, contact page.').filter(
+      (f) => f.field === 'pages',
+    );
+    expect(blogWithContactPage.map((f) => f.quote)).toEqual(['blog, contact page']);
+  });
 });
 
 describe('analyzeRequest — integration and fixed 6-item checklist', () => {
@@ -343,5 +398,41 @@ describe('analyzeRequest — integration and fixed 6-item checklist', () => {
     expect(result.items.find((i) => i.field === 'budget')?.status).toBe('missing');
     expect(result.items.find((i) => i.field === 'features')?.status).toBe('missing');
     expect(result.items.some((i) => i.ruleId === 'comparison_ref')).toBe(false);
+  });
+
+  it('merges "maybe add a blog later" into one unclear item and never confirms blog', () => {
+    const text = 'Build a website, maybe add a blog later.';
+    const result = analyzeRequest(text);
+
+    assertProofLock(text, result);
+
+    const tentativeItems = result.items.filter((i) => i.ruleId === 'tentative_scope');
+    expect(tentativeItems).toHaveLength(1);
+    expect(tentativeItems[0].status).toBe('unclear');
+    expect(tentativeItems[0].quote).toBe('maybe add a blog later');
+
+    expect(
+      result.items.some((i) => i.field === 'features' && i.status === 'confirmed'),
+    ).toBe(false);
+  });
+
+  it('handles empty string, emoji-only string, and <script>alert(1)</script> safely', () => {
+    const emptyResult = analyzeRequest('');
+    assertProofLock('', emptyResult);
+    expect(emptyResult.items).toHaveLength(6);
+    expect(emptyResult.items.every((i) => i.status === 'missing')).toBe(true);
+
+    const emojiText = '🚀✨🎉🔥💯';
+    const emojiResult = analyzeRequest(emojiText);
+    assertProofLock(emojiText, emojiResult);
+    expect(emojiResult.items).toHaveLength(6);
+    expect(emojiResult.items.every((i) => i.status === 'missing')).toBe(true);
+
+    const scriptText = '<script>alert(1)</script>';
+    const scriptResult = analyzeRequest(scriptText);
+    assertProofLock(scriptText, scriptResult);
+    expect(scriptResult.originalText).toBe(scriptText);
+    expect(scriptResult.items).toHaveLength(6);
+    expect(scriptResult.items.every((i) => i.status === 'missing')).toBe(true);
   });
 });

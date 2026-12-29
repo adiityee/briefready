@@ -7,6 +7,7 @@ import {
   normalizeRequest,
   type TextRange,
 } from './normalize';
+import { verifyWithProofLock } from './proofLock';
 import { detectEdgeCaseRules, type EdgeCaseRuleMatch } from './rules';
 import { detectVagueWords } from './vagueWords';
 
@@ -17,64 +18,6 @@ function rangesOverlap(
   bEnd: number,
 ): boolean {
   return aStart < bEnd && aEnd > bStart;
-}
-
-function isValidQuoteSpan(
-  originalText: string,
-  quote: string | null,
-  start: number | null,
-  end: number | null,
-): boolean {
-  if (
-    quote === null ||
-    quote.length === 0 ||
-    start === null ||
-    end === null ||
-    !Number.isInteger(start) ||
-    !Number.isInteger(end)
-  ) {
-    return false;
-  }
-
-  return (
-    start >= 0 &&
-    end > start &&
-    end <= originalText.length &&
-    originalText.slice(start, end) === quote
-  );
-}
-
-function enforceProofLock(
-  originalText: string,
-  items: BriefItem[],
-): { items: BriefItem[]; rejectedQuotes: string[] } {
-  const rejectedQuotes: string[] = [];
-
-  const verifiedItems = items.map((item) => {
-    if (item.status === 'missing') {
-      return item;
-    }
-
-    if (isValidQuoteSpan(originalText, item.quote, item.start, item.end)) {
-      return item;
-    }
-
-    if (item.quote !== null && item.quote.length > 0) {
-      rejectedQuotes.push(item.quote);
-    }
-
-    return {
-      ...item,
-      status: 'missing' as const,
-      value: 'To be confirmed',
-      quote: null,
-      start: null,
-      end: null,
-      reason: 'Claim dropped because its source quote could not be verified verbatim.',
-    };
-  });
-
-  return { items: verifiedItems, rejectedQuotes };
 }
 
 function buildGuardContext(ruleMatches: readonly EdgeCaseRuleMatch[]): FeatureGuardContext {
@@ -114,11 +57,15 @@ export function analyzeRequest(rawText: string): ReviewResult {
   const { cleanedText, originalText, strippedHeaderCount } = normalizeRequest(rawText);
 
   if (cleanedText.length === 0) {
+    const { items, rejectedQuotes } = verifyWithProofLock(
+      originalText,
+      applyFixedChecklist([]),
+    );
     return {
       originalText,
       strippedHeaderCount,
-      items: applyFixedChecklist([]),
-      rejectedQuotes: [],
+      items,
+      rejectedQuotes,
       engineMode: 'rules-only',
       analyzedAt,
     };
@@ -220,7 +167,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
     ...checklistCandidates,
   ]);
 
-  const { items, rejectedQuotes } = enforceProofLock(originalText, checklistApplied);
+  const { items, rejectedQuotes } = verifyWithProofLock(originalText, checklistApplied);
 
   return {
     originalText,

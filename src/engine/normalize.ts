@@ -22,6 +22,16 @@ export function normalizeLineEndings(rawText: string): string {
   return rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
 
+/**
+ * Replaces curly single quotes / apostrophes (`’`, `‘`) with ASCII `'` in a
+ * strictly same-length copy for pattern matching. Never mutate or replace
+ * `originalText` with this copy so verbatim quotes and `[start, end]` spans
+ * remain unchanged.
+ */
+export function normalizeApostrophes(text: string): string {
+  return text.replace(/[\u2018\u2019]/g, "'");
+}
+
 function isBoilerplateLine(line: string): boolean {
   return (
     ORIGINAL_MESSAGE_RE.test(line) ||
