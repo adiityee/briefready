@@ -2,6 +2,7 @@ import type { BriefItem, ChecklistField } from '../types/brief';
 import { FIXED_CHECKLIST_SPECS } from './checklist';
 import { normalizeApostrophes } from './normalize';
 import { NEGATION_GUARD_QUESTION, detectEdgeCaseRules, type EdgeCaseRuleId } from './rules';
+import { findUncertainty } from './uncertainty';
 import { detectVagueWords } from './vagueWords';
 
 export interface ProofLockResult {
@@ -75,7 +76,7 @@ const PURE_URL_RE = /^https?:\/\/\S+$/i;
 const CURRENCY_SYMBOL_RE = /[₹$€£]/g;
 const NUMBER_TOKEN_RE = /\d+(?:,\d+)*(?:\.\d+)?/g;
 const GENERIC_NEGATION_RE =
-  /\b(?:no|not|never|neither|nor|without|don'?t|doesn'?t|didn'?t|won'?t|can'?t|cannot|couldn'?t|wouldn'?t|shouldn'?t|isn'?t|aren'?t|exclude[ds]?|omit(?:ted)?|skip(?:ped)?|nahi|nahin|nhi|mat|bina)\b/i;
+  /\b(?:no|not|never|neither|nor|without|don'?t|doesn'?t|didn'?t|won'?t|can'?t|cannot|couldn'?t|wouldn'?t|shouldn'?t|isn'?t|aren'?t|exclude[ds]?|omit(?:ted)?|skip(?:ped)?|cancel(?:s|l?ed|ling)?|nahi|nahin|nhi|mat|bina)\b/i;
 const EXTRA_TENTATIVE_RE =
   /\b(?:probably|possibly|perhaps|tbd|to be decided|tentative(?:ly)?|shayad|baad\s+mein)\b/i;
 const INDEPENDENT_CLAUSE_RE =
@@ -408,6 +409,11 @@ function applyClarityAndNegationCheck(
       reason: clauseNegation?.reason ?? 'Clause contains a negation trigger and cannot be confirmed.',
       question: NEGATION_GUARD_QUESTION,
     };
+  }
+
+  const doubt = findUncertainty(originalText, item.field, start, end);
+  if (doubt) {
+    return { ...item, status: 'unclear', ruleId: 'uncertainty_guard', reason: doubt, question: getChecklistQuestion(item.field) };
   }
 
   // Check tentative wording across the enclosing clause.

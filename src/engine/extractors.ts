@@ -54,10 +54,19 @@ function hasVerifiedSpan(text: string, start: number, end: number, quote: string
   );
 }
 
+function isRangeInsideAny(
+  start: number,
+  end: number,
+  ranges: readonly TextRange[],
+): boolean {
+  return ranges.some((range) => start >= range.start && end <= range.end);
+}
+
 function collectPatternMatches(
   text: string,
   spec: PatternExtractorSpec,
   seenKeys?: Set<string>,
+  excludedRanges?: readonly TextRange[],
 ): ExtractedFact[] {
   const matchText = normalizeApostrophes(text);
   const regex = new RegExp(spec.pattern, spec.flags);
@@ -80,6 +89,10 @@ function collectPatternMatches(
     const end = adjustedStart + trimmedQuote.length;
 
     if (!hasVerifiedSpan(text, adjustedStart, end, trimmedQuote)) {
+      continue;
+    }
+
+    if (excludedRanges && isRangeInsideAny(adjustedStart, end, excludedRanges)) {
       continue;
     }
 
@@ -157,7 +170,7 @@ const PAGE_LIST_SPEC: PatternExtractorSpec = {
   ruleId: 'extract-pages-list',
   field: 'pages',
   label: 'Pages',
-  pattern: `\\b${PAGE_NAME_TOKEN}(?:\\s*(?:,|/|\\band\\b|&)\\s*${PAGE_NAME_TOKEN})+\\b`,
+  pattern: `\\b${PAGE_NAME_TOKEN}(?:\\s*(?:,\\s*(?:and\\b|&)|,|/|\\band\\b|&)\\s*${PAGE_NAME_TOKEN})+\\b`,
   flags: 'gi',
   reason: 'Named page list found in the client request.',
 };
@@ -196,6 +209,14 @@ const MONTH_NAME =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 
 const DEADLINE_SPECS: readonly PatternExtractorSpec[] = [
+  {
+    ruleId: 'extract-deadline-labelled-duration',
+    field: 'deadline',
+    label: 'Deadline',
+    pattern: '(?<=\\bdeadline\\b[^.!?\\n\\d]{0,12})\\d{1,3}\\s+(?:days?|weeks?|months?)\\b',
+    flags: 'gi',
+    reason: 'Explicit delivery duration provided.',
+  },
   {
     ruleId: 'extract-deadline-iso',
     field: 'deadline',
@@ -242,6 +263,14 @@ const DEADLINE_SPECS: readonly PatternExtractorSpec[] = [
 const BUDGET_AMOUNT_BODY = '\\d{1,3}(?:,\\d{2,3})*(?:\\.\\d{1,2})?(?:\\s?[kKlL])?';
 
 const BUDGET_SPECS: readonly PatternExtractorSpec[] = [
+  {
+    ruleId: 'extract-budget-shorthand',
+    field: 'budget',
+    label: 'Budget',
+    pattern: '(?<=\\bbudget\\b[^.!?\\n\\d₹$€£]{0,20})\\d{1,4}(?:\\.\\d{1,2})?\\s?(?:k|lakhs?|hazaa?r)\\b',
+    flags: 'gi',
+    reason: 'Explicit budget amount provided.',
+  },
   {
     ruleId: 'extract-budget-symbol',
     field: 'budget',
@@ -338,16 +367,24 @@ const STYLE_SPECS: readonly PatternExtractorSpec[] = [
   },
 ];
 
-export function extractDeliverables(text: string): ExtractedFact[] {
-  return collectPatternMatches(text, DELIVERABLE_SPEC, new Set<string>());
+function extractPageLists(text: string, seen?: Set<string>): ExtractedFact[] {
+  return collectPatternMatches(text, PAGE_LIST_SPEC, seen).filter((item) =>
+    NAV_ANCHOR_RE.test(item.quote),
+  );
+}
+
+export function extractDeliverables(
+  text: string,
+  pageListRanges?: readonly TextRange[],
+): ExtractedFact[] {
+  const excludedRanges = pageListRanges ?? extractPageLists(text);
+  return collectPatternMatches(text, DELIVERABLE_SPEC, new Set<string>(), excludedRanges);
 }
 
 export function extractPages(text: string): ExtractedFact[] {
   const seen = new Set<string>();
   const counts = collectPatternMatches(text, PAGE_COUNT_SPEC, seen);
-  const lists = collectPatternMatches(text, PAGE_LIST_SPEC, seen).filter((item) =>
-    NAV_ANCHOR_RE.test(item.quote),
-  );
+  const lists = extractPageLists(text, seen);
   return [...counts, ...lists].sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
@@ -485,9 +522,12 @@ export function extractFacts(
     return [];
   }
 
+  const pages = extractPages(text);
+  const pageListRanges = pages.filter((item) => item.ruleId === 'extract-pages-list');
+
   return [
-    ...extractDeliverables(text),
-    ...extractPages(text),
+    ...extractDeliverables(text, pageListRanges),
+    ...pages,
     ...extractFeatures(text, guards),
     ...extractContentOwners(text),
     ...extractDeadlines(text),
