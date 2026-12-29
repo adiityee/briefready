@@ -75,11 +75,11 @@ const PURE_URL_RE = /^https?:\/\/\S+$/i;
 const CURRENCY_SYMBOL_RE = /[₹$€£]/g;
 const NUMBER_TOKEN_RE = /\d+(?:,\d+)*(?:\.\d+)?/g;
 const GENERIC_NEGATION_RE =
-  /\b(?:no|not|never|neither|nor|without|don'?t|doesn'?t|didn'?t|won'?t|can'?t|cannot|couldn'?t|wouldn'?t|shouldn'?t|isn'?t|aren'?t|exclude[ds]?|omit(?:ted)?|skip(?:ped)?)\b/i;
+  /\b(?:no|not|never|neither|nor|without|don'?t|doesn'?t|didn'?t|won'?t|can'?t|cannot|couldn'?t|wouldn'?t|shouldn'?t|isn'?t|aren'?t|exclude[ds]?|omit(?:ted)?|skip(?:ped)?|nahi|nahin|nhi|mat|bina)\b/i;
 const EXTRA_TENTATIVE_RE =
-  /\b(?:probably|possibly|perhaps|tbd|to be decided|tentative(?:ly)?)\b/i;
+  /\b(?:probably|possibly|perhaps|tbd|to be decided|tentative(?:ly)?|shayad|baad\s+mein)\b/i;
 const INDEPENDENT_CLAUSE_RE =
-  /\b(?:is|are|was|were|am|will|would|should|shall|must|can|could|may|have|has|had|need|needs|want|wants|include|includes|add|build|make|create|launch|deliver|provide|supply|send|share|use|prefer|require|requires|support|supports|expect|aim)\b|'(?:ll|re|ve|m|s|d)\b|^\s*(?:(?:and|then)\s+)?(?:i|we|you|they|he|she|it|our|my|your|just|only|please|instead|however|also|actually)\b/i;
+  /\b(?:is|are|was|were|am|will|would|should|shall|must|can|could|may|have|has|had|need|needs|want|wants|chahiye|include|includes|add|build|make|create|launch|deliver|provide|supply|send|share|use|prefer|require|requires|support|supports|expect|aim)\b|'(?:ll|re|ve|m|s|d)\b|^\s*(?:(?:and|then)\s+)?(?:i|we|you|they|he|she|it|our|my|your|just|only|please|instead|however|also|actually)\b/i;
 
 interface TextClause {
   start: number;

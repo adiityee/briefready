@@ -439,6 +439,125 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
     expect(direct.items[0].start).toBe(start);
     expect(direct.items[0].end).toBe(start + '₹25,000'.length);
   });
+
+  it('downgrades romanized Hinglish negation and tentative clauses while preserving quote, start, and end', () => {
+    const cases: Array<{
+      text: string;
+      quote: string;
+      field: BriefItem['field'];
+      ruleId: 'negation_guard' | 'tentative_scope';
+    }> = [
+      {
+        text: 'Website nahi chahiye',
+        quote: 'Website',
+        field: 'deliverable',
+        ruleId: 'negation_guard',
+      },
+      {
+        text: 'Website nahin chahiye',
+        quote: 'Website',
+        field: 'deliverable',
+        ruleId: 'negation_guard',
+      },
+      {
+        text: 'Website nhi chahiye',
+        quote: 'Website',
+        field: 'deliverable',
+        ruleId: 'negation_guard',
+      },
+      {
+        text: 'Login ki zarurat nahi hai',
+        quote: 'Login',
+        field: 'features',
+        ruleId: 'negation_guard',
+      },
+      {
+        text: 'Payment mat rakhna',
+        quote: 'Payment',
+        field: 'features',
+        ruleId: 'negation_guard',
+      },
+      {
+        text: 'Website bina login',
+        quote: 'Website',
+        field: 'deliverable',
+        ruleId: 'negation_guard',
+      },
+      {
+        text: 'Shayad 5 pages',
+        quote: '5 pages',
+        field: 'pages',
+        ruleId: 'tentative_scope',
+      },
+      {
+        text: 'Payment baad mein',
+        quote: 'Payment',
+        field: 'features',
+        ruleId: 'tentative_scope',
+      },
+    ];
+
+    for (const { text, quote, field, ruleId } of cases) {
+      const start = text.indexOf(quote);
+      const end = start + quote.length;
+
+      const direct = verifyWithProofLock(text, [
+        makeCandidate({ field, status: 'confirmed', value: quote, quote, start, end }),
+      ]);
+      expect(direct.rejectedQuotes).toEqual([]);
+      expect(direct.items[0].status).toBe('unclear');
+      expect(direct.items[0].ruleId).toBe(ruleId);
+      expect(direct.items[0].quote).toBe(quote);
+      expect(direct.items[0].start).toBe(start);
+      expect(direct.items[0].end).toBe(end);
+      expect(direct.items[0].question).toBeTruthy();
+
+      const result = analyzeRequest(text);
+      expect(result.rejectedQuotes).toEqual([]);
+      expect(result.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+      const downgraded = result.items.find((i) => i.field === field && i.quote === quote);
+      expect(downgraded?.status).toBe('unclear');
+      expect(downgraded?.ruleId).toBe(ruleId);
+      expect(downgraded?.start).toBe(start);
+      expect(downgraded?.end).toBe(end);
+      expect(downgraded?.question).toBeTruthy();
+      expect(text.slice(downgraded!.start!, downgraded!.end!)).toBe(quote);
+    }
+  });
+
+  it('keeps positive Hinglish clauses and whole-word non-matches confirmed', () => {
+    const positiveCases: Array<{ text: string; quote: string; field: BriefItem['field'] }> = [
+      { text: 'Website chahiye', quote: 'Website', field: 'deliverable' },
+      { text: 'Koi problem nahi, website chahiye', quote: 'website', field: 'deliverable' },
+      { text: 'Material format website', quote: 'website', field: 'deliverable' },
+      { text: 'Binary search', quote: 'search', field: 'features' },
+      { text: 'Nahid website', quote: 'website', field: 'deliverable' },
+      { text: 'Shayadji website', quote: 'website', field: 'deliverable' },
+      { text: 'Baadmeina 5 pages', quote: '5 pages', field: 'pages' },
+    ];
+
+    for (const { text, quote, field } of positiveCases) {
+      const start = text.indexOf(quote);
+      const end = start + quote.length;
+
+      const direct = verifyWithProofLock(text, [
+        makeCandidate({ field, status: 'confirmed', value: quote, quote, start, end }),
+      ]);
+      expect(direct.rejectedQuotes).toEqual([]);
+      expect(direct.items[0].status).toBe('confirmed');
+      expect(direct.items[0].quote).toBe(quote);
+      expect(direct.items[0].start).toBe(start);
+      expect(direct.items[0].end).toBe(end);
+
+      const result = analyzeRequest(text);
+      expect(result.rejectedQuotes).toEqual([]);
+      const confirmed = result.items.find((i) => i.field === field && i.quote === quote);
+      expect(confirmed?.status).toBe('confirmed');
+      expect(confirmed?.start).toBe(start);
+      expect(confirmed?.end).toBe(end);
+      expect(text.slice(confirmed!.start!, confirmed!.end!)).toBe(quote);
+    }
+  });
 });
 
 describe('analyzeRequest — mandatory Proof Lock end-to-end invariants', () => {
