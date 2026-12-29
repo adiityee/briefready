@@ -1,6 +1,6 @@
 import {
   AlertCircle,
-  CheckCircle2,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -21,13 +21,13 @@ const STATUS_BADGE_CONFIG: Record<
   {
     label: string;
     badgeClass: string;
-    Icon: typeof CheckCircle2;
+    Icon: typeof Check;
   }
 > = {
   confirmed: {
     label: 'Confirmed',
     badgeClass: 'border-[#065F46]/25 bg-[#ECFDF5] text-[#065F46]',
-    Icon: CheckCircle2,
+    Icon: Check,
   },
   unclear: {
     label: 'Unclear',
@@ -42,12 +42,12 @@ const STATUS_BADGE_CONFIG: Record<
 };
 
 const CATEGORY_BADGE_CLASS: Record<QuestionCategory, string> = {
-  Scope: 'bg-blue-50 text-[#1E3A8A] border-blue-200',
-  Content: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  Deadline: 'bg-amber-50 text-[#92400E] border-amber-200',
-  'Definition of done': 'bg-slate-100 text-slate-800 border-slate-300',
-  Style: 'bg-purple-50 text-purple-800 border-purple-200',
-  Budget: 'bg-emerald-50 text-[#065F46] border-emerald-200',
+  Scope: 'bg-[#F1F5F9] text-[#1E3A8A] border-[#E2E8F0]',
+  Content: 'bg-[#F1F5F9] text-[#0F172A] border-[#E2E8F0]',
+  Deadline: 'bg-[#FFFBEB] text-[#92400E] border-[#92400E]/25',
+  'Definition of done': 'bg-[#F1F5F9] text-[#0F172A] border-[#E2E8F0]',
+  Style: 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]',
+  Budget: 'bg-[#ECFDF5] text-[#065F46] border-[#065F46]/25',
 };
 
 interface QuestionsPanelProps {
@@ -87,16 +87,19 @@ export function QuestionsPanel({
     if (ok) {
       onNotify('Copied to clipboard!', 'success');
     } else {
-      onNotify('Could not copy automatically. Select the preview text to copy.', 'error');
+      onNotify(
+        'Could not copy automatically. Select the preview text to copy.',
+        'error',
+      );
     }
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-5">
+    <div className="flex min-w-0 flex-col gap-4 p-5">
       {/* Priority order legend + reset */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs leading-relaxed text-slate-600">
-          Priority order:{' '}
+        <p className="text-xs leading-relaxed text-[#475569]">
+          Priority:{' '}
           <strong className="font-semibold text-[#0F172A]">
             Scope → Content → Deadline → Definition of done → Style → Budget
           </strong>
@@ -105,7 +108,7 @@ export function QuestionsPanel({
         <button
           type="button"
           onClick={onResetQuestions}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F8FAFC] sm:min-h-[32px]"
         >
           <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Reset Questions</span>
@@ -114,21 +117,18 @@ export function QuestionsPanel({
 
       {/* Editable prioritized question list */}
       {questions.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-[#065F46]/25 bg-[#ECFDF5]/60 p-5 text-center">
-          <CheckCircle2
-            className="h-6 w-6 text-[#065F46]"
-            aria-hidden="true"
-          />
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-[#065F46]/25 bg-[#ECFDF5] p-5 text-center">
+          <Check className="h-6 w-6 text-[#065F46]" aria-hidden="true" />
           <p className="text-sm font-semibold text-[#065F46]">
             No clarifying questions needed
           </p>
-          <p className="text-xs text-slate-700">
-            Every tracked scope item is currently confirmed. Click Reset Questions
-            if you&apos;d like to restore the default list.
+          <p className="text-xs text-[#475569]">
+            Every tracked scope item is currently confirmed. Click Reset
+            Questions if you&apos;d like to restore the default list.
           </p>
         </div>
       ) : (
-        <ol className="space-y-3" aria-label="Prioritized clarifying questions">
+        <ol className="space-y-2" aria-label="Prioritized clarifying questions">
           {questions.map((question, index) => {
             const statusBadge = STATUS_BADGE_CONFIG[question.status];
             const StatusIcon = statusBadge.Icon;
@@ -140,30 +140,30 @@ export function QuestionsPanel({
             return (
               <li
                 key={question.id}
-                className={`rounded-lg border p-3 transition-colors ${
+                className={`rounded-lg border p-3 transition-colors duration-150 ${
                   question.included
-                    ? 'border-slate-200 bg-white shadow-sm'
-                    : 'border-slate-200/80 bg-slate-50 opacity-80'
+                    ? 'border-[#E2E8F0] bg-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] opacity-75'
                 }`}
               >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <label
                       htmlFor={checkboxId}
-                      className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#0F172A]"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-semibold text-[#0F172A] sm:min-h-0"
                     >
                       <input
                         id={checkboxId}
                         type="checkbox"
                         checked={question.included}
                         onChange={() => onToggleQuestion(question.id)}
-                        className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#065F46]"
+                        className="h-4 w-4 shrink-0 rounded-md border-[#E2E8F0] accent-[#1E3A8A]"
                       />
-                      <span>#{index + 1}</span>
+                      <span className="font-mono">#{index + 1}</span>
                     </label>
 
                     <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${
                         CATEGORY_BADGE_CLASS[question.category]
                       }`}
                     >
@@ -171,10 +171,10 @@ export function QuestionsPanel({
                     </span>
 
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadge.badgeClass}`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${statusBadge.badgeClass}`}
                     >
                       <StatusIcon
-                        className="h-3 w-3 shrink-0"
+                        className="h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"
                       />
                       <span>{statusBadge.label}</span>
@@ -191,7 +191,7 @@ export function QuestionsPanel({
                       onClick={() => onMoveQuestion(question.id, 'up')}
                       disabled={isFirst}
                       aria-label={`Move question ${index + 1} (${question.category}) up`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] transition-colors duration-150 hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8"
                     >
                       <ChevronUp className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -200,7 +200,7 @@ export function QuestionsPanel({
                       onClick={() => onMoveQuestion(question.id, 'down')}
                       disabled={isLast}
                       aria-label={`Move question ${index + 1} (${question.category}) down`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] transition-colors duration-150 hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8"
                     >
                       <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -218,7 +218,7 @@ export function QuestionsPanel({
                     onEditQuestion(question.id, event.target.value)
                   }
                   placeholder="Enter a polite clarifying question..."
-                  className="w-full resize-y rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm leading-relaxed text-[#0F172A] placeholder:text-slate-400 hover:border-slate-400"
+                  className="w-full resize-y rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm leading-relaxed text-[#0F172A] placeholder:text-[#475569] transition-colors duration-150 hover:border-[#475569]"
                 />
               </li>
             );
@@ -229,35 +229,34 @@ export function QuestionsPanel({
       {/* Live copy-paste client message preview */}
       <section
         aria-labelledby="message-preview-heading"
-        className="rounded-xl border border-[#065F46]/30 bg-[#ECFDF5]/40 p-3.5 sm:p-4"
+        className="rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-4"
       >
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MessageSquareText
-              className="h-4 w-4 shrink-0 text-[#065F46]"
+              className="h-4 w-4 shrink-0 text-[#1E3A8A]"
               aria-hidden="true"
             />
             <h3
               id="message-preview-heading"
-              className="text-sm font-semibold text-[#0F172A]"
+              className="text-base font-semibold text-[#0F172A]"
             >
-              Copy-Paste Client Message Preview
+              Client Message Preview
             </h3>
           </div>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#065F46] ring-1 ring-[#065F46]/20">
-            {includedCount}{' '}
-            {includedCount === 1 ? 'question' : 'questions'} selected
+          <span className="rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-mono text-xs font-semibold text-[#475569]">
+            {includedCount} selected
           </span>
         </div>
 
         <div
           aria-live="polite"
-          className="min-h-[110px] whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white p-3.5 text-sm leading-relaxed text-[#0F172A]"
+          className="min-h-[100px] whitespace-pre-wrap break-words rounded-lg border border-[#E2E8F0] bg-white p-3 text-sm leading-relaxed text-[#0F172A]"
         >
           {messagePreview ? (
             messagePreview
           ) : (
-            <span className="italic text-slate-500">
+            <span className="italic text-[#475569]">
               Select at least one clarifying question above to generate a
               ready-to-send client message.
             </span>
@@ -265,7 +264,7 @@ export function QuestionsPanel({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-slate-600">
+          <span className="text-xs text-[#475569]">
             Ready for WhatsApp, Slack, or email.
           </span>
 
@@ -273,7 +272,7 @@ export function QuestionsPanel({
             type="button"
             onClick={handleCopyMessage}
             disabled={!messagePreview}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#065F46] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#065F46]/90 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#1E3A8A] px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#475569] sm:min-h-[40px] sm:w-auto"
           >
             <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Copy Client Questions</span>

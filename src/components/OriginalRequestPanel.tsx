@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   PencilLine,
@@ -7,58 +7,114 @@ import {
   X,
 } from 'lucide-react';
 import { SAMPLE_REQUESTS } from '../data/samples';
-import type { ItemStatus } from '../types/brief';
-
-export interface HighlightRange {
-  start: number;
-  end: number;
-  status?: ItemStatus;
-  label?: string;
-}
+import type { BriefItem, ItemStatus } from '../types/brief';
+import { segmentSpans } from '../utils/spans';
 
 interface OriginalRequestPanelProps {
   mode: 'input' | 'reviewed';
   rawText: string;
   originalText: string;
+  items: readonly BriefItem[];
   onRawTextChange: (value: string) => void;
   onLoadSample: (sampleText: string, sampleLabel?: string) => void;
   onReview: () => void;
   onEditRequest: () => void;
-  highlightRange: HighlightRange | null;
+  activeItemId: string | null;
+  onSelectFromMark: (itemId: string) => void;
   onClearHighlight: () => void;
-  focusTrigger?: number;
+  markFocusTrigger?: number;
 }
 
-const HIGHLIGHT_STYLES: Record<ItemStatus, string> = {
+const MARK_BASE_STYLES: Record<Exclude<ItemStatus, 'missing'>, string> = {
   confirmed:
-    'bg-[#ECFDF5] text-[#065F46] ring-2 ring-[#065F46]/40',
+    'bg-[#ECFDF5] text-[#065F46] underline decoration-[#065F46] decoration-solid decoration-2 underline-offset-2 hover:bg-[#D1FAE5]',
   unclear:
-    'bg-[#FFFBEB] text-[#92400E] ring-2 ring-[#92400E]/40',
-  missing:
-    'bg-[#FEF2F2] text-[#991B1B] ring-2 ring-[#991B1B]/40',
+    'bg-[#FFFBEB] text-[#92400E] underline decoration-[#92400E] decoration-dashed decoration-2 underline-offset-2 hover:bg-[#FEF3C7]',
 };
+
+const MARK_ACTIVE_RING: Record<Exclude<ItemStatus, 'missing'>, string> = {
+  confirmed: 'ring-2 ring-[#065F46] ring-offset-1',
+  unclear: 'ring-2 ring-[#92400E] ring-offset-1',
+};
+
+const STATUS_LABEL: Record<ItemStatus, string> = {
+  confirmed: 'Confirmed',
+  unclear: 'Unclear',
+  missing: 'Missing',
+};
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 export function OriginalRequestPanel({
   mode,
   rawText,
   originalText,
+  items,
   onRawTextChange,
   onLoadSample,
   onReview,
   onEditRequest,
-  highlightRange,
+  activeItemId,
+  onSelectFromMark,
   onClearHighlight,
-  focusTrigger = 0,
+  markFocusTrigger = 0,
 }: OriginalRequestPanelProps) {
-  const markRef = useRef<HTMLElement | null>(null);
-  const verbatimContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeMarkRef = useRef<HTMLButtonElement | null>(null);
   const [selectedSampleId, setSelectedSampleId] = useState<string>(
     SAMPLE_REQUESTS[0]?.id ?? '',
   );
+
   const canReview = rawText.trim().length > 0;
   const selectedSample =
     SAMPLE_REQUESTS.find((sample) => sample.id === selectedSampleId) ??
     SAMPLE_REQUESTS[0];
+
+  const itemsById = useMemo(() => {
+    const map = new Map<string, BriefItem>();
+    for (const item of items) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [items]);
+
+  const segments = useMemo(
+    () => (mode === 'reviewed' ? segmentSpans(originalText, items) : []),
+    [mode, originalText, items],
+  );
+
+  const activeItem = activeItemId ? itemsById.get(activeItemId) ?? null : null;
+  const hasActiveRange =
+    activeItem !== null &&
+    (activeItem.status === 'confirmed' || activeItem.status === 'unclear') &&
+    activeItem.start !== null &&
+    activeItem.end !== null &&
+    activeItem.quote !== null &&
+    originalText.slice(activeItem.start, activeItem.end) === activeItem.quote;
+
+  const highlightCount = useMemo(
+    () => segments.filter((seg) => seg.status === 'confirmed' || seg.status === 'unclear').length,
+    [segments],
+  );
+
+  useEffect(() => {
+    if (mode !== 'reviewed' || !hasActiveRange || markFocusTrigger === 0) {
+      return;
+    }
+    if (
+      activeMarkRef.current &&
+      typeof activeMarkRef.current.scrollIntoView === 'function'
+    ) {
+      activeMarkRef.current.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }
+  }, [mode, hasActiveRange, activeItemId, markFocusTrigger]);
 
   const handleLoadSelectedSample = () => {
     if (!selectedSample) {
@@ -67,35 +123,6 @@ export function OriginalRequestPanel({
     onLoadSample(selectedSample.text, selectedSample.title);
   };
 
-  const isValidHighlight =
-    highlightRange !== null &&
-    Number.isInteger(highlightRange.start) &&
-    Number.isInteger(highlightRange.end) &&
-    highlightRange.start >= 0 &&
-    highlightRange.end > highlightRange.start &&
-    highlightRange.end <= originalText.length;
-
-  const activeRange = isValidHighlight ? highlightRange : null;
-
-  useEffect(() => {
-    if (mode !== 'reviewed' || !activeRange) {
-      return;
-    }
-    if (
-      markRef.current &&
-      typeof markRef.current.scrollIntoView === 'function'
-    ) {
-      markRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    if (
-      focusTrigger > 0 &&
-      verbatimContainerRef.current &&
-      typeof verbatimContainerRef.current.focus === 'function'
-    ) {
-      verbatimContainerRef.current.focus({ preventScroll: true });
-    }
-  }, [mode, activeRange, focusTrigger]);
-
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && canReview) {
       event.preventDefault();
@@ -103,25 +130,49 @@ export function OriginalRequestPanel({
     }
   };
 
+  const handleMarkClick = (itemIds: readonly string[]) => {
+    if (itemIds.length === 0) {
+      return;
+    }
+    const currentIndex = activeItemId ? itemIds.indexOf(activeItemId) : -1;
+    const nextItemId =
+      currentIndex >= 0 && itemIds.length > 1
+        ? itemIds[(currentIndex + 1) % itemIds.length]
+        : itemIds[0];
+    onSelectFromMark(nextItemId);
+  };
+
+  const firstActiveSegmentIndex = useMemo(
+    () =>
+      activeItemId === null
+        ? -1
+        : segments.findIndex(
+            (seg) =>
+              (seg.status === 'confirmed' || seg.status === 'unclear') &&
+              seg.itemIds.includes(activeItemId),
+          ),
+    [segments, activeItemId],
+  );
+
   return (
     <section
       aria-labelledby="original-request-heading"
-      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-20"
+      className="flex min-w-0 flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm lg:sticky lg:top-[76px]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <FileText
             className="h-4 w-4 shrink-0 text-[#1E3A8A]"
             aria-hidden="true"
           />
           <h2
             id="original-request-heading"
-            className="text-sm font-semibold text-[#0F172A] sm:text-base"
+            className="text-base font-semibold text-[#0F172A]"
           >
             Original Request
           </h2>
           {mode === 'reviewed' && (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+            <span className="rounded-md border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-xs font-medium text-[#475569]">
               Read-only verbatim
             </span>
           )}
@@ -131,7 +182,7 @@ export function OriginalRequestPanel({
           <button
             type="button"
             onClick={onEditRequest}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F8FAFC] sm:min-h-[32px]"
           >
             <PencilLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Edit Request</span>
@@ -140,15 +191,15 @@ export function OriginalRequestPanel({
       </div>
 
       {mode === 'input' ? (
-        <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+        <div className="flex flex-1 flex-col gap-4 p-5">
           <div className="flex flex-1 flex-col gap-2">
             <label
               htmlFor="client-request-input"
-              className="text-sm font-medium text-[#0F172A]"
+              className="text-sm font-semibold text-[#0F172A]"
             >
               Paste the client&apos;s raw message
             </label>
-            <p id="client-request-hint" className="text-xs text-slate-600">
+            <p id="client-request-hint" className="text-xs text-[#475569]">
               Processed locally in your browser. Every extracted quote is
               verified verbatim against this text.
             </p>
@@ -159,16 +210,16 @@ export function OriginalRequestPanel({
               onKeyDown={handleKeyDown}
               aria-describedby="client-request-hint"
               placeholder="e.g., Build a modern website quickly with a contact form..."
-              rows={9}
-              className="min-h-[210px] w-full flex-1 resize-y rounded-lg border border-slate-300 bg-white px-3.5 py-3 text-sm leading-relaxed text-[#0F172A] placeholder:text-slate-400 hover:border-slate-400 sm:min-h-[280px]"
+              rows={8}
+              className="min-h-[200px] w-full flex-1 resize-y rounded-lg border border-[#E2E8F0] bg-white px-3 py-3 text-sm leading-relaxed text-[#0F172A] placeholder:text-[#475569] transition-colors duration-150 hover:border-[#475569] sm:min-h-[240px]"
             />
           </div>
 
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:flex-row sm:items-center">
               <label
                 htmlFor="sample-request-select"
-                className="shrink-0 text-xs font-medium text-slate-700"
+                className="shrink-0 text-xs font-semibold text-[#475569]"
               >
                 Sample:
               </label>
@@ -177,7 +228,7 @@ export function OriginalRequestPanel({
                 value={selectedSampleId}
                 onChange={(event) => setSelectedSampleId(event.target.value)}
                 aria-describedby="sample-request-hint"
-                className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#0F172A] hover:border-slate-400 sm:text-sm"
+                className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] transition-colors duration-150 hover:border-[#475569] sm:min-h-[36px]"
               >
                 {SAMPLE_REQUESTS.map((sample) => (
                   <option key={sample.id} value={sample.id}>
@@ -188,7 +239,7 @@ export function OriginalRequestPanel({
               <button
                 type="button"
                 onClick={handleLoadSelectedSample}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50 sm:text-sm"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F1F5F9] sm:min-h-[36px]"
               >
                 <Sparkles
                   className="h-4 w-4 shrink-0 text-[#1E3A8A]"
@@ -198,22 +249,22 @@ export function OriginalRequestPanel({
               </button>
             </div>
             {selectedSample && (
-              <p id="sample-request-hint" className="text-[11px] text-slate-500">
+              <p id="sample-request-hint" className="text-xs text-[#475569]">
                 Synthetic {selectedSample.channel} demo: {selectedSample.note}
               </p>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-slate-500">
+              <span className="font-mono text-xs text-[#475569]">
                 {rawText.length}{' '}
-                {rawText.length === 1 ? 'character' : 'characters'}
+                {rawText.length === 1 ? 'char' : 'chars'}
               </span>
 
               <button
                 type="button"
                 onClick={onReview}
                 disabled={!canReview}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1E3A8A]/90 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#475569] sm:min-h-[40px]"
               >
                 <SearchCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Review Request</span>
@@ -222,57 +273,97 @@ export function OriginalRequestPanel({
           </div>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
-          {activeRange && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-700">
+        <div className="flex flex-1 flex-col gap-3 p-5">
+          {hasActiveRange && activeItem ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#475569]">
               <span className="min-w-0 truncate">
-                Highlighting{' '}
+                Selected{' '}
                 <strong className="font-semibold text-[#0F172A]">
-                  {activeRange.label ?? 'selected quote'}
+                  {activeItem.label}
                 </strong>{' '}
-                (chars {activeRange.start}–{activeRange.end})
+                <span className="font-mono">
+                  ({activeItem.start}–{activeItem.end})
+                </span>
               </span>
               <button
                 type="button"
                 onClick={onClearHighlight}
-                className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-200"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F1F5F9] sm:min-h-[28px]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Clear</span>
+                <span>Clear (Esc)</span>
               </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="inline-block rounded-md bg-[#ECFDF5] px-1 font-medium text-[#065F46] underline decoration-[#065F46] decoration-solid decoration-2 underline-offset-2"
+                >
+                  Ab
+                </span>
+                <span>Confirmed</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="inline-block rounded-md bg-[#FFFBEB] px-1 font-medium text-[#92400E] underline decoration-[#92400E] decoration-dashed decoration-2 underline-offset-2"
+                >
+                  Ab
+                </span>
+                <span>Unclear</span>
+              </span>
+              <span className="font-mono text-xs text-[#475569]">
+                {highlightCount} {highlightCount === 1 ? 'span' : 'spans'}
+              </span>
             </div>
           )}
 
           <div
-            ref={verbatimContainerRef}
-            tabIndex={0}
             aria-label="Verbatim client message"
-            className="min-h-[210px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-[#F8FAFC] p-4 font-sans text-sm leading-relaxed text-[#0F172A] sm:min-h-[280px]"
+            className="min-h-[180px] max-h-[55vh] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-4 text-sm leading-relaxed text-[#0F172A] lg:max-h-[calc(100vh-14rem)]"
           >
-            {activeRange ? (
-              <>
-                {originalText.slice(0, activeRange.start)}
-                <mark
-                  ref={markRef}
-                  className={`rounded px-1 py-0.5 font-medium ${
-                    HIGHLIGHT_STYLES[activeRange.status ?? 'confirmed']
+            {segments.map((segment, index) => {
+              const sliceText = originalText.slice(segment.start, segment.end);
+              if (segment.status === null || segment.status === 'missing') {
+                return (
+                  <span key={`${segment.start}-${segment.end}`}>
+                    {sliceText}
+                  </span>
+                );
+              }
+
+              const isActive =
+                activeItemId !== null && segment.itemIds.includes(activeItemId);
+              const matchingLabels = segment.itemIds
+                .map((id) => itemsById.get(id)?.label)
+                .filter((label): label is string => Boolean(label));
+              const ariaLabel = `${matchingLabels.join(', ')} (${STATUS_LABEL[segment.status]}): ${sliceText}. Select to focus review card.`;
+
+              return (
+                <button
+                  key={`${segment.start}-${segment.end}`}
+                  ref={index === firstActiveSegmentIndex ? activeMarkRef : undefined}
+                  type="button"
+                  onClick={() => handleMarkClick(segment.itemIds)}
+                  aria-pressed={isActive}
+                  aria-label={ariaLabel}
+                  className={`inline cursor-pointer rounded-md p-0 text-left align-baseline font-sans text-inherit transition-colors duration-150 ${MARK_BASE_STYLES[segment.status]} ${
+                    isActive ? MARK_ACTIVE_RING[segment.status] : ''
                   }`}
                 >
-                  {originalText.slice(activeRange.start, activeRange.end)}
-                </mark>
-                {originalText.slice(activeRange.end)}
-              </>
-            ) : (
-              originalText
-            )}
+                  {sliceText}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
             <span>
-              Select any quoted item in the Scope Brief to highlight its exact
-              source span.
+              Click any highlighted phrase or card to cross-link. Esc clears.
             </span>
-            <span>{originalText.length} chars</span>
+            <span className="font-mono">{originalText.length} chars</span>
           </div>
         </div>
       )}

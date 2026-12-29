@@ -1,28 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
+  Check,
   ClipboardList,
   FileEdit,
-  HelpCircle,
   Info,
   ListChecks,
   MessageSquareText,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import { EditableBriefPanel } from './components/EditableBriefPanel';
 import { Header } from './components/Header';
-import {
-  OriginalRequestPanel,
-  type HighlightRange,
-} from './components/OriginalRequestPanel';
+import { OriginalRequestPanel } from './components/OriginalRequestPanel';
 import { QuestionsPanel } from './components/QuestionsPanel';
 import {
   ReviewCards,
   type TagOverrideUpdate,
 } from './components/ReviewCards';
 import { QUESTION_PRIORITY } from './data/questionTemplates';
+import { SAMPLE_REQUESTS } from './data/samples';
 import { analyzeRequest } from './engine/analyzeRequest';
 import type { ChecklistField, ReviewResult } from './types/brief';
 import {
@@ -32,6 +28,7 @@ import {
   getFallbackQuestion,
   type EditableQuestion,
 } from './utils/briefHelpers';
+import { applyOverride } from './utils/override';
 import {
   STORAGE_KEYS,
   clearAllData,
@@ -50,25 +47,10 @@ interface ToastState {
   id: number;
 }
 
-const EMPTY_STATE_BADGES = [
-  {
-    key: 'confirmed',
-    label: 'Confirmed',
-    badgeClass: 'border-[#065F46]/25 bg-[#ECFDF5] text-[#065F46]',
-    Icon: CheckCircle2,
-  },
-  {
-    key: 'unclear',
-    label: 'Unclear',
-    badgeClass: 'border-[#92400E]/25 bg-[#FFFBEB] text-[#92400E]',
-    Icon: HelpCircle,
-  },
-  {
-    key: 'missing',
-    label: 'Missing',
-    badgeClass: 'border-[#991B1B]/25 bg-[#FEF2F2] text-[#991B1B]',
-    Icon: AlertCircle,
-  },
+const EMPTY_STATE_STEPS = [
+  { step: '1', label: '1. Paste' },
+  { step: '2', label: '2. Check the proof' },
+  { step: '3', label: '3. Send questions' },
 ] as const;
 
 const TAB_ORDER: readonly ScopeTab[] = ['review', 'brief', 'questions'];
@@ -78,6 +60,13 @@ const TOAST_STYLE: Record<ToastTone, string> = {
   info: 'bg-[#1E3A8A] text-white border-[#1E3A8A]',
   error: 'bg-[#991B1B] text-white border-[#991B1B]',
 };
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function readStoredReview(): ReviewResult | null {
   const raw = getItem(STORAGE_KEYS.LAST_REVIEW);
@@ -94,7 +83,17 @@ function readStoredReview(): ReviewResult | null {
       typeof parsed.originalText === 'string' &&
       Array.isArray(parsed.items)
     ) {
-      return parsed as ReviewResult;
+      const candidate = parsed as Partial<ReviewResult>;
+      return {
+        ...(parsed as ReviewResult),
+        strippedHeaderCount:
+          typeof candidate.strippedHeaderCount === 'number'
+            ? candidate.strippedHeaderCount
+            : 0,
+        rejectedQuotes: Array.isArray(candidate.rejectedQuotes)
+          ? candidate.rejectedQuotes
+          : [],
+      };
     }
     return null;
   } catch {
@@ -221,12 +220,14 @@ export default function App() {
   const [mode, setMode] = useState<'input' | 'reviewed'>('reviewed');
   const [activeTab, setActiveTab] = useState<ScopeTab>('review');
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
-  const [focusTrigger, setFocusTrigger] = useState<number>(0);
+  const [markFocusTrigger, setMarkFocusTrigger] = useState<number>(0);
+  const [cardFocusTrigger, setCardFocusTrigger] = useState<number>(0);
   const [notice, setNotice] = useState<string>('');
   const [toast, setToast] = useState<ToastState | null>(null);
   const tabRefs = useRef<Partial<Record<ScopeTab, HTMLButtonElement | null>>>(
     {},
   );
+  const resultHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const toastCounterRef = useRef(0);
 
   useEffect(() => {
@@ -239,27 +240,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (!activeItemId) {
+      return;
+    }
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveItemId(null);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [activeItemId]);
+
   const effectiveMode: 'input' | 'reviewed' =
     mode === 'reviewed' && reviewResult !== null ? 'reviewed' : 'input';
-
-  const activeItem =
-    reviewResult?.items.find((item) => item.id === activeItemId) ?? null;
-
-  const highlightRange: HighlightRange | null =
-    activeItem &&
-    (activeItem.status === 'confirmed' || activeItem.status === 'unclear') &&
-    activeItem.start !== null &&
-    activeItem.end !== null &&
-    activeItem.quote !== null &&
-    reviewResult?.originalText.slice(activeItem.start, activeItem.end) ===
-      activeItem.quote
-      ? {
-          start: activeItem.start,
-          end: activeItem.end,
-          status: activeItem.status,
-          label: activeItem.label,
-        }
-      : null;
 
   const checkedDeliverablesCount = reviewResult
     ? DELIVERABLES_CHECKLIST_FIELDS.reduce((count, field) => {
@@ -275,29 +270,36 @@ export default function App() {
 
   const showToast = (message: string, tone: ToastTone = 'success') => {
     toastCounterRef.current += 1;
+    setNotice(message);
     setToast({ message, tone, id: toastCounterRef.current });
   };
 
-  const handleRawTextChange = (nextValue: string) => {
-    setRawText(nextValue);
-    setItem(STORAGE_KEYS.DRAFT_TEXT, nextValue);
+  const announceAndToast = (message: string, tone: ToastTone = 'info') => {
+    showToast(message, tone);
   };
 
-  const handleLoadSample = (sampleText: string, sampleLabel?: string) => {
-    setRawText(sampleText);
-    setItem(STORAGE_KEYS.DRAFT_TEXT, sampleText);
-    setNotice(
-      sampleLabel
-        ? `Loaded sample: ${sampleLabel}.`
-        : 'Sample client message loaded.',
-    );
-  };
-
-  const handleReview = () => {
-    if (rawText.trim().length === 0) {
+  const scrollResultHeadingOnMobile = () => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024) {
       return;
     }
-    const result = analyzeRequest(rawText);
+    window.requestAnimationFrame(() => {
+      if (
+        resultHeadingRef.current &&
+        typeof resultHeadingRef.current.scrollIntoView === 'function'
+      ) {
+        resultHeadingRef.current.scrollIntoView({
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }
+    });
+  };
+
+  const runReview = (inputText: string, prefixMessage?: string) => {
+    if (inputText.trim().length === 0) {
+      return;
+    }
+    const result = analyzeRequest(inputText);
     const defaultQuestions = buildDefaultQuestions(result);
     setReviewResult(result);
     setBriefEdits({});
@@ -310,9 +312,10 @@ export default function App() {
     setItem(STORAGE_KEYS.BRIEF_EDITS, JSON.stringify({}));
     setItem(STORAGE_KEYS.CHECKLIST_STATE, JSON.stringify({}));
     setItem(STORAGE_KEYS.QUESTIONS_STATE, JSON.stringify(defaultQuestions));
-    const noticeParts = [
-      `Review ready: ${result.items.length} scope items checked.`,
-    ];
+
+    const noticeParts = prefixMessage
+      ? [prefixMessage]
+      : [`Review ready: ${result.items.length} scope items checked.`];
     if (result.strippedHeaderCount > 0) {
       noticeParts.push(
         `${result.strippedHeaderCount} forwarded header ${result.strippedHeaderCount === 1 ? 'line' : 'lines'} stripped.`,
@@ -323,18 +326,53 @@ export default function App() {
         `Proof Lock blocked ${result.rejectedQuotes.length} unsupported ${result.rejectedQuotes.length === 1 ? 'quote' : 'quotes'}.`,
       );
     }
-    setNotice(noticeParts.join(' '));
+    announceAndToast(noticeParts.join(' '), 'success');
+    scrollResultHeadingOnMobile();
+  };
+
+  const handleRawTextChange = (nextValue: string) => {
+    setRawText(nextValue);
+    setActiveItemId(null);
+    setItem(STORAGE_KEYS.DRAFT_TEXT, nextValue);
+  };
+
+  const handleLoadSample = (sampleText: string, sampleLabel?: string) => {
+    setRawText(sampleText);
+    setActiveItemId(null);
+    setItem(STORAGE_KEYS.DRAFT_TEXT, sampleText);
+    announceAndToast(
+      sampleLabel
+        ? `Loaded sample: ${sampleLabel}.`
+        : 'Sample client message loaded.',
+      'info',
+    );
+  };
+
+  const handleQuickSampleReview = (sampleText: string, sampleTitle: string) => {
+    setRawText(sampleText);
+    setItem(STORAGE_KEYS.DRAFT_TEXT, sampleText);
+    runReview(sampleText, `Loaded and reviewed "${sampleTitle}".`);
+  };
+
+  const handleReview = () => {
+    runReview(rawText);
   };
 
   const handleEditRequest = () => {
     setMode('input');
     setActiveItemId(null);
-    setNotice('Returned to edit mode.');
+    announceAndToast('Returned to edit mode.', 'info');
   };
 
-  const handleSelectItem = (itemId: string) => {
+  const handleSelectFromCard = (itemId: string) => {
     setActiveItemId(itemId);
-    setFocusTrigger((prev) => prev + 1);
+    setMarkFocusTrigger((prev) => prev + 1);
+  };
+
+  const handleSelectFromMark = (itemId: string) => {
+    setActiveTab('review');
+    setActiveItemId(itemId);
+    setCardFocusTrigger((prev) => prev + 1);
   };
 
   const handleUpdateItem = (itemId: string, update: TagOverrideUpdate) => {
@@ -344,17 +382,14 @@ export default function App() {
     const existingItem = reviewResult.items.find((item) => item.id === itemId);
     const updatedItemLabel = existingItem?.label ?? 'Item';
 
+    const updatedItem = existingItem
+      ? applyOverride(existingItem, update.status, update.value)
+      : null;
+
     const nextResult: ReviewResult = {
       ...reviewResult,
       items: reviewResult.items.map((item) =>
-        item.id === itemId
-          ? {
-              ...item,
-              status: update.status,
-              value: update.value,
-              userEdited: true,
-            }
-          : item,
+        item.id === itemId && updatedItem ? updatedItem : item,
       ),
     };
 
@@ -400,10 +435,16 @@ export default function App() {
       setItem(STORAGE_KEYS.QUESTIONS_STATE, JSON.stringify(nextQuestions));
     }
 
-    if (update.status === 'missing' && activeItemId === itemId) {
+    if (
+      activeItemId === itemId &&
+      (update.status === 'missing' || updatedItem?.quote === null)
+    ) {
       setActiveItemId(null);
     }
-    setNotice(`Updated ${updatedItemLabel} to ${update.status} (manual edit).`);
+    announceAndToast(
+      `Updated ${updatedItemLabel} to ${update.status} (your edit).`,
+      'success',
+    );
   };
 
   const handleEditBriefField = (field: ChecklistField, value: string) => {
@@ -498,12 +539,14 @@ export default function App() {
       setItem(STORAGE_KEYS.BRIEF_EDITS, JSON.stringify(briefEdits));
       setItem(STORAGE_KEYS.CHECKLIST_STATE, JSON.stringify(checklistState));
       setItem(STORAGE_KEYS.QUESTIONS_STATE, JSON.stringify(questions));
-      setNotice(
-        'Session only disabled. Drafts, edits, and checklist persist locally in this browser.',
+      announceAndToast(
+        'Session only disabled. Data persists locally in this browser.',
+        'info',
       );
     } else {
-      setNotice(
-        'Session only enabled. Data stays in memory and persisted entries were removed.',
+      announceAndToast(
+        'Session only enabled. Persisted entries removed.',
+        'info',
       );
     }
   };
@@ -519,8 +562,7 @@ export default function App() {
     setActiveItemId(null);
     setActiveTab('review');
     setMode('input');
-    setToast(null);
-    setNotice('All local BriefReady data has been cleared.');
+    announceAndToast('All local BriefReady data has been cleared.', 'info');
   };
 
   const handleTabKeyDown = (
@@ -570,90 +612,86 @@ export default function App() {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-6"
+        className="mx-auto max-w-7xl px-4 py-5 sm:px-6"
       >
         <div role="status" aria-live="polite" className="sr-only">
           {notice}
         </div>
 
-        {notice && (
-          <div className="mb-4 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-medium text-[#1E3A8A] sm:text-sm">
-            <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 break-words">{notice}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[5fr_7fr] lg:items-start">
           <OriginalRequestPanel
             mode={effectiveMode}
             rawText={rawText}
             originalText={reviewResult?.originalText ?? rawText}
+            items={reviewResult?.items ?? []}
             onRawTextChange={handleRawTextChange}
             onLoadSample={handleLoadSample}
             onReview={handleReview}
             onEditRequest={handleEditRequest}
-            highlightRange={highlightRange}
+            activeItemId={activeItemId}
+            onSelectFromMark={handleSelectFromMark}
             onClearHighlight={() => setActiveItemId(null)}
-            focusTrigger={focusTrigger}
+            markFocusTrigger={markFocusTrigger}
           />
 
           <section
             aria-labelledby="scope-brief-heading"
-            className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm"
+            className="flex min-w-0 flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3">
               <div className="flex items-center gap-2">
                 <ClipboardList
                   className="h-4 w-4 shrink-0 text-[#1E3A8A]"
                   aria-hidden="true"
                 />
                 <h2
+                  ref={resultHeadingRef}
                   id="scope-brief-heading"
-                  className="text-sm font-semibold text-[#0F172A] sm:text-base"
+                  className="scroll-mt-24 text-base font-semibold text-[#0F172A]"
                 >
                   Scope Brief
                 </h2>
               </div>
-
-              {reviewResult && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  Placeholder preview
-                </span>
-              )}
             </div>
 
             {!reviewResult ? (
-              <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 p-6 text-center sm:min-h-[340px]">
-                <span
-                  className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#1E3A8A]"
-                  aria-hidden="true"
+              <div className="flex flex-col gap-6 p-5">
+                <ol
+                  aria-label="How BriefReady works"
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-3"
                 >
-                  <ShieldCheck className="h-6 w-6" />
-                </span>
-                <div className="max-w-sm space-y-1">
-                  <h3 className="text-sm font-semibold text-[#0F172A] sm:text-base">
-                    Ready to verify scope
-                  </h3>
-                  <p className="text-sm text-slate-600">
-                    Paste a client message or choose a sample from the dropdown,
-                    then click{' '}
-                    <strong className="font-semibold text-[#0F172A]">
-                      Review Request
-                    </strong>{' '}
-                    to inspect quote-verified items, edit the brief, and copy
-                    clarifying questions.
-                  </p>
-                </div>
-                <div className="mt-2 flex flex-wrap justify-center gap-2">
-                  {EMPTY_STATE_BADGES.map(({ key, label, badgeClass, Icon }) => (
-                    <span
-                      key={key}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${badgeClass}`}
+                  {EMPTY_STATE_STEPS.map(({ step, label }) => (
+                    <li
+                      key={step}
+                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm font-semibold text-[#0F172A]"
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{label}</span>
-                    </span>
+                      {label}
+                    </li>
                   ))}
+                </ol>
+
+                <div className="space-y-3">
+                  <p className="text-sm text-[#475569]">
+                    Paste a client message on the left, or try a synthetic
+                    sample right away:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {SAMPLE_REQUESTS.map((sample) => (
+                      <button
+                        key={sample.id}
+                        type="button"
+                        onClick={() =>
+                          handleQuickSampleReview(sample.text, sample.title)
+                        }
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors duration-150 hover:border-[#1E3A8A] hover:bg-[#F1F5F9] sm:min-h-[36px]"
+                      >
+                        <span>{sample.title}</span>
+                        <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-xs font-medium text-[#475569]">
+                          {sample.channel}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -662,7 +700,7 @@ export default function App() {
                 <div
                   role="tablist"
                   aria-label="Scope Brief views"
-                  className="grid grid-cols-3 border-b border-slate-200 bg-[#F8FAFC] px-2 pt-2 sm:px-3"
+                  className="grid grid-cols-3 gap-1 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 pt-2"
                 >
                   <button
                     ref={(el) => {
@@ -676,21 +714,21 @@ export default function App() {
                     tabIndex={activeTab === 'review' ? 0 : -1}
                     onClick={() => setActiveTab('review')}
                     onKeyDown={(event) => handleTabKeyDown(event, 'review')}
-                    className={`flex min-w-0 items-center justify-center gap-1.5 rounded-t-lg border-x border-t px-2 py-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
+                    className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1 rounded-t-lg border-x border-t px-2 text-xs font-semibold transition-colors duration-150 sm:min-h-[40px] sm:gap-2 sm:px-3 sm:text-sm ${
                       activeTab === 'review'
-                        ? 'border-slate-200 bg-white text-[#1E3A8A] shadow-sm'
-                        : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                        ? 'border-[#E2E8F0] bg-white text-[#1E3A8A]'
+                        : 'border-transparent text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                     }`}
                   >
                     <ListChecks
-                      className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                      className="h-4 w-4 shrink-0"
                       aria-hidden="true"
                     />
                     <span className="truncate sm:hidden">Review</span>
                     <span className="hidden truncate sm:inline">
                       Review Cards
                     </span>
-                    <span className="hidden rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 sm:inline">
+                    <span className="hidden rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#475569] sm:inline">
                       {reviewResult.items.length}
                     </span>
                   </button>
@@ -707,21 +745,21 @@ export default function App() {
                     tabIndex={activeTab === 'brief' ? 0 : -1}
                     onClick={() => setActiveTab('brief')}
                     onKeyDown={(event) => handleTabKeyDown(event, 'brief')}
-                    className={`flex min-w-0 items-center justify-center gap-1.5 rounded-t-lg border-x border-t px-2 py-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
+                    className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1 rounded-t-lg border-x border-t px-2 text-xs font-semibold transition-colors duration-150 sm:min-h-[40px] sm:gap-2 sm:px-3 sm:text-sm ${
                       activeTab === 'brief'
-                        ? 'border-slate-200 bg-white text-[#1E3A8A] shadow-sm'
-                        : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                        ? 'border-[#E2E8F0] bg-white text-[#1E3A8A]'
+                        : 'border-transparent text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                     }`}
                   >
                     <FileEdit
-                      className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                      className="h-4 w-4 shrink-0"
                       aria-hidden="true"
                     />
                     <span className="truncate sm:hidden">Brief</span>
                     <span className="hidden truncate sm:inline">
                       Draft Brief
                     </span>
-                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 sm:text-[11px]">
+                    <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#475569]">
                       {checkedDeliverablesCount}/6
                     </span>
                   </button>
@@ -738,21 +776,21 @@ export default function App() {
                     tabIndex={activeTab === 'questions' ? 0 : -1}
                     onClick={() => setActiveTab('questions')}
                     onKeyDown={(event) => handleTabKeyDown(event, 'questions')}
-                    className={`flex min-w-0 items-center justify-center gap-1.5 rounded-t-lg border-x border-t px-2 py-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
+                    className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1 rounded-t-lg border-x border-t px-2 text-xs font-semibold transition-colors duration-150 sm:min-h-[40px] sm:gap-2 sm:px-3 sm:text-sm ${
                       activeTab === 'questions'
-                        ? 'border-slate-200 bg-white text-[#065F46] shadow-sm'
-                        : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                        ? 'border-[#E2E8F0] bg-white text-[#1E3A8A]'
+                        : 'border-transparent text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                     }`}
                   >
                     <MessageSquareText
-                      className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                      className="h-4 w-4 shrink-0"
                       aria-hidden="true"
                     />
                     <span className="truncate sm:hidden">Questions</span>
                     <span className="hidden truncate sm:inline">
                       Client Questions
                     </span>
-                    <span className="rounded-full bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-semibold text-[#065F46] sm:text-[11px]">
+                    <span className="rounded-md bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#065F46]">
                       {includedQuestionsCount}
                     </span>
                   </button>
@@ -767,8 +805,9 @@ export default function App() {
                   <ReviewCards
                     reviewResult={reviewResult}
                     activeItemId={activeItemId}
-                    onSelectItem={handleSelectItem}
+                    onSelectItem={handleSelectFromCard}
                     onUpdateItem={handleUpdateItem}
+                    cardFocusTrigger={cardFocusTrigger}
                   />
                 </div>
 
@@ -811,18 +850,18 @@ export default function App() {
         </div>
       </main>
 
-      {/* Accessible toast notification for clipboard & reset feedback */}
+      {/* Level-2 toast notification (zero layout jump) */}
       {toast && (
         <div
           role={toast.tone === 'error' ? 'alert' : 'status'}
           aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
-          className="fixed bottom-4 left-4 right-4 z-50 flex justify-center sm:left-auto sm:right-6 sm:justify-end"
+          className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center sm:left-auto sm:right-6 sm:justify-end"
         >
           <div
-            className={`toast-enter flex max-w-sm items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm font-medium shadow-lg ${TOAST_STYLE[toast.tone]}`}
+            className={`toast-enter pointer-events-auto flex max-w-sm items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${TOAST_STYLE[toast.tone]}`}
           >
             {toast.tone === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : toast.tone === 'error' ? (
               <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : (
@@ -833,7 +872,7 @@ export default function App() {
               type="button"
               onClick={() => setToast(null)}
               aria-label="Dismiss notification"
-              className="ml-1 rounded p-0.5 text-white/90 hover:bg-white/20 hover:text-white focus-visible:outline-white"
+              className="ml-1 inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-md text-white transition-colors duration-150 hover:bg-white/20 focus-visible:outline-white"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
