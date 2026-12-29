@@ -63,6 +63,10 @@ interface ReviewCardsProps {
   onUpdateItem: (itemId: string, update: TagOverrideUpdate) => void;
 }
 
+function isMissingPlaceholderValue(value: string): boolean {
+  return value === 'To be confirmed' || value === 'Not specified';
+}
+
 function hasVerifiedQuote(item: BriefItem, originalText: string): boolean {
   return (
     item.quote !== null &&
@@ -104,7 +108,7 @@ export function ReviewCards({
     setEditingItemId(item.id);
     setDraftStatus(item.status);
     setDraftValue(
-      item.status === 'missing' && item.value === 'Not specified'
+      item.status === 'missing' && isMissingPlaceholderValue(item.value)
         ? ''
         : item.value,
     );
@@ -122,7 +126,7 @@ export function ReviewCards({
       trimmed.length > 0
         ? trimmed
         : draftStatus === 'missing'
-          ? 'Not specified'
+          ? 'To be confirmed'
           : item.value;
 
     onUpdateItem(item.id, {
@@ -262,7 +266,8 @@ export function ReviewCards({
                 </span>
                 <span
                   className={
-                    item.status === 'missing' && item.value === 'Not specified'
+                    item.status === 'missing' &&
+                    isMissingPlaceholderValue(item.value)
                       ? 'italic text-slate-500'
                       : 'font-medium text-[#0F172A]'
                   }
@@ -400,7 +405,7 @@ export function ReviewCards({
                         onChange={(event) => setDraftValue(event.target.value)}
                         placeholder={
                           draftStatus === 'missing'
-                            ? 'Not specified'
+                            ? 'To be confirmed'
                             : `Enter ${item.label.toLowerCase()} detail...`
                         }
                         className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-[#0F172A] placeholder:text-slate-400 hover:border-slate-400"
@@ -427,7 +432,7 @@ export function ReviewCards({
                         disabled={
                           draftStatus !== 'missing' &&
                           draftValue.trim().length === 0 &&
-                          item.value === 'Not specified'
+                          isMissingPlaceholderValue(item.value)
                         }
                         className="rounded-md bg-[#1E3A8A] px-3 py-1 text-xs font-semibold text-white hover:bg-[#1E3A8A]/90 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
                       >

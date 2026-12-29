@@ -22,7 +22,16 @@ import {
   ReviewCards,
   type TagOverrideUpdate,
 } from './components/ReviewCards';
+import { QUESTION_PRIORITY } from './data/questionTemplates';
+import { analyzeRequest } from './engine/analyzeRequest';
 import type { ChecklistField, ReviewResult } from './types/brief';
+import {
+  BRIEF_FIELD_META,
+  DELIVERABLES_CHECKLIST_FIELDS,
+  buildDefaultQuestions,
+  getFallbackQuestion,
+  type EditableQuestion,
+} from './utils/briefHelpers';
 import {
   STORAGE_KEYS,
   clearAllData,
@@ -31,13 +40,6 @@ import {
   setItem,
   setSessionOnly as persistSessionOnly,
 } from './utils/storage';
-import {
-  BRIEF_FIELD_META,
-  DELIVERABLES_CHECKLIST_FIELDS,
-  buildDefaultQuestions,
-  buildFallbackReview,
-  type EditableQuestion,
-} from './utils/tempFallbacks';
 
 type ScopeTab = 'review' | 'brief' | 'questions';
 type ToastTone = 'success' | 'info' | 'error';
@@ -183,13 +185,17 @@ function getConfirmedDeliverable(
   briefEdits: Partial<Record<ChecklistField, string>>,
 ): string | undefined {
   const edited = briefEdits.deliverable?.trim();
-  if (edited && edited.toLowerCase() !== 'to be confirmed') {
+  if (
+    edited &&
+    edited.toLowerCase() !== 'to be confirmed' &&
+    edited.toLowerCase() !== 'not specified'
+  ) {
     return edited;
   }
   const deliverableItem = reviewResult?.items.find(
-    (item) => item.field === 'deliverable',
+    (item) => item.field === 'deliverable' && item.status === 'confirmed',
   );
-  if (deliverableItem?.status === 'confirmed' && deliverableItem.value.trim()) {
+  if (deliverableItem?.value.trim()) {
     return deliverableItem.value.trim();
   }
   return undefined;
@@ -291,7 +297,7 @@ export default function App() {
     if (rawText.trim().length === 0) {
       return;
     }
-    const result = buildFallbackReview(rawText);
+    const result = analyzeRequest(rawText);
     const defaultQuestions = buildDefaultQuestions(result);
     setReviewResult(result);
     setBriefEdits({});
@@ -304,9 +310,20 @@ export default function App() {
     setItem(STORAGE_KEYS.BRIEF_EDITS, JSON.stringify({}));
     setItem(STORAGE_KEYS.CHECKLIST_STATE, JSON.stringify({}));
     setItem(STORAGE_KEYS.QUESTIONS_STATE, JSON.stringify(defaultQuestions));
-    setNotice(
-      `Review ready (placeholder preview): ${result.items.length} scope items checked.`,
-    );
+    const noticeParts = [
+      `Review ready: ${result.items.length} scope items checked.`,
+    ];
+    if (result.strippedHeaderCount > 0) {
+      noticeParts.push(
+        `${result.strippedHeaderCount} forwarded header ${result.strippedHeaderCount === 1 ? 'line' : 'lines'} stripped.`,
+      );
+    }
+    if (result.rejectedQuotes.length > 0) {
+      noticeParts.push(
+        `Proof Lock blocked ${result.rejectedQuotes.length} unsupported ${result.rejectedQuotes.length === 1 ? 'quote' : 'quotes'}.`,
+      );
+    }
+    setNotice(noticeParts.join(' '));
   };
 
   const handleEditRequest = () => {
@@ -371,13 +388,11 @@ export default function App() {
           text:
             existingItem.question && existingItem.question.trim().length > 0
               ? existingItem.question.trim()
-              : meta.fallbackQuestion,
+              : getFallbackQuestion(existingItem.field, update.status),
           included: true,
         };
         nextQuestions = [...questions, newQuestion].sort(
-          (a, b) =>
-            BRIEF_FIELD_META[a.field].categoryRank -
-            BRIEF_FIELD_META[b.field].categoryRank,
+          (a, b) => QUESTION_PRIORITY[a.field] - QUESTION_PRIORITY[b.field],
         );
       }
 

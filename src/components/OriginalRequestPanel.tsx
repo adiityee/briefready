@@ -6,8 +6,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { SAMPLE_REQUESTS } from '../data/samples';
 import type { ItemStatus } from '../types/brief';
-import { FALLBACK_SAMPLES } from '../utils/tempFallbacks';
 
 export interface HighlightRange {
   start: number;
@@ -53,18 +53,18 @@ export function OriginalRequestPanel({
   const markRef = useRef<HTMLElement | null>(null);
   const verbatimContainerRef = useRef<HTMLDivElement | null>(null);
   const [selectedSampleId, setSelectedSampleId] = useState<string>(
-    FALLBACK_SAMPLES[0]?.id ?? '',
+    SAMPLE_REQUESTS[0]?.id ?? '',
   );
   const canReview = rawText.trim().length > 0;
   const selectedSample =
-    FALLBACK_SAMPLES.find((sample) => sample.id === selectedSampleId) ??
-    FALLBACK_SAMPLES[0];
+    SAMPLE_REQUESTS.find((sample) => sample.id === selectedSampleId) ??
+    SAMPLE_REQUESTS[0];
 
   const handleLoadSelectedSample = () => {
     if (!selectedSample) {
       return;
     }
-    onLoadSample(selectedSample.text, selectedSample.label);
+    onLoadSample(selectedSample.text, selectedSample.title);
   };
 
   const isValidHighlight =
@@ -179,9 +179,9 @@ export function OriginalRequestPanel({
                 aria-describedby="sample-request-hint"
                 className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#0F172A] hover:border-slate-400 sm:text-sm"
               >
-                {FALLBACK_SAMPLES.map((sample) => (
+                {SAMPLE_REQUESTS.map((sample) => (
                   <option key={sample.id} value={sample.id}>
-                    {sample.label}
+                    {sample.title} ({sample.channel})
                   </option>
                 ))}
               </select>
@@ -199,7 +199,7 @@ export function OriginalRequestPanel({
             </div>
             {selectedSample && (
               <p id="sample-request-hint" className="text-[11px] text-slate-500">
-                Synthetic demo: {selectedSample.description}
+                Synthetic {selectedSample.channel} demo: {selectedSample.note}
               </p>
             )}
 
