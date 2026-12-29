@@ -48,12 +48,26 @@
   }
 }
 
+@keyframes drawer-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
 .toast-enter {
   animation: toast-fade-in 180ms ease-out;
 }
 
+.drawer-enter {
+  animation: drawer-slide-in 200ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .toast-enter {
+  .toast-enter,
+  .drawer-enter {
     animation: none;
   }
 }
