@@ -1,0 +1,452 @@
+[
+  {
+    "id": "EN-T01",
+    "language": "en",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Build a modern website quickly",
+    "expected": {
+      "pages": "missing",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-T02",
+    "language": "en",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Need just a simple page with payments, live before Diwali. Nothing too fancy, no login required.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-T03",
+    "language": "en",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "We want something like Airbnb for local farm stays — home, listings, contact, etc. Maybe add a blog later.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-T04",
+    "language": "en",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Hi, we need a 4-page website (Home, Services, Portfolio, Contact) with a contact form. Budget is ₹30,000 and we want to launch by 15 February 2027. We will provide all text and logo files.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-T05",
+    "language": "en",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Redesign our dental clinic website. We don't need payments or chat. Client will send photos by next week. Target is 20 March 2027.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-T01",
+    "language": "hinglish",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Ek clean portfolio website chahiye ASAP, zyada fancy mat banana.",
+    "expected": {
+      "pages": "missing",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-T02",
+    "language": "hinglish",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Coaching class ke liye website banani hai. Home, Courses, Results aur Contact pages honge. Content aur photos hum de denge. Budget 20k INR hai.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "missing",
+      "content_owner": "confirmed",
+      "deadline": "missing",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-T03",
+    "language": "hinglish",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Bakery ke liye simple page bana do with payments, Diwali se pehle live karna hai. Login nahi chahiye.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-T04",
+    "language": "hinglish",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Startup ke liye landing page chahiye like Notion, waitlist form add karna hai. Launch date 10 January 2027 tak. Maybe blog baad mein add karenge.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "confirmed",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-T05",
+    "language": "hinglish",
+    "split": "tuning",
+    "sourceType": "anonymized_synthetic",
+    "text": "Gym website redesign karna hai. Booking aur dashboard etc. chahiye. Budget affordable rakho.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H01",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "We need a 5-page marketing website (Home, About, Services, Pricing, Contact) with a contact form. Launch by 12 February 2027. Our team will supply all copy and images. Budget is ₹45,000. Done means mobile responsive on Chrome and Safari with 2 rounds of revisions.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "confirmed"
+    }
+  },
+  {
+    "id": "EN-H02",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Looking for an affordable landing page for our workshop. It should look clean and user-friendly and go live soon.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H03",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Please build a web app for inventory tracking with login, dashboard, and search. No blog needed. Budget is $1,200. Target launch is 30 March 2027.",
+    "expected": {
+      "pages": "missing",
+      "features": "confirmed",
+      "content_owner": "missing",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H04",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "I would like Notion style clarity on our 3-page portfolio (Home, Work, Contact). We don't need payments. I will send the logo and text. Launch before New Year.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "unclear",
+      "content_owner": "confirmed",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H05",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Need an online store similar to Shopify template with all the basics, booking if possible, and nothing too expensive. Ready by next month.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H06",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Create a 6-page school website with contact form and blog. We will provide domain, hosting, and photos. Budget ₹35,000. Complete handoff after mobile testing and 1 revision round.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "missing",
+      "budget": "confirmed",
+      "definition_of_done": "confirmed"
+    }
+  },
+  {
+    "id": "EN-H07",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Quick website for our cafe — menu, location, and so on. Just a simple chat widget. Let's finish before the event.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H08",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Need a booking platform for salon appointments. Might add payments in Phase 2. Budget is ₹50,000.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "EN-H09",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Can you do a redesign of our landing page? Launch date 2027-01-25. Copy and brand assets are ready with our marketing lead. Budget $400. Mobile tested with 2 revisions.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "missing",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "confirmed"
+    }
+  },
+  {
+    "id": "EN-H10",
+    "language": "en",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "We want a nice modern website, nothing complicated. Deadline is month-end. Let me know how much it costs.",
+    "expected": {
+      "pages": "missing",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H01",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Ek 5-page website chahiye (Home, About, Menu, Gallery, Contact) with contact form. Content aur photos hum share karenge. Budget ₹25,000 hai. Launch date 18 February 2027.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H02",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Photographer ke liye modern portfolio website jaldi chahiye. Zyada expensive nahi hona chahiye.",
+    "expected": {
+      "pages": "missing",
+      "features": "missing",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "unclear",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H03",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Event landing page chahiye with booking aur contact form. Christmas se pehle live chahiye. Login ki zarurat nahi hai.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H04",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Home tuition business ke liye simple website chahiye, jaise UrbanClap. Home, Subjects, Fees, etc. Maybe WhatsApp chat baad mein.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H05",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Boutique ke liye online store banwana hai, 4 pages honge. Payment gateway aur search chahiye. Budget 40k INR. 2 revisions aur mobile responsive hone pe done.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "confirmed",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "confirmed",
+      "definition_of_done": "confirmed"
+    }
+  },
+  {
+    "id": "HI-H06",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Interior designer ke liye clean website chahiye. Copy aur images client dega. Deadline 5 March 2027 hai. No payments, no login required.",
+    "expected": {
+      "pages": "missing",
+      "features": "unclear",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H07",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "NGO ke liye ek fast website banana hai — Home, About, Donate, Contact. Donation ke liye just a quick payments option add kar do. Launch by next week.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H08",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Clinic web app chahiye with login and dashboard. Logo aur domain hum provide karenge. Budget ₹60,000. 15 April 2027 tak live hona chahiye.",
+    "expected": {
+      "pages": "missing",
+      "features": "confirmed",
+      "content_owner": "confirmed",
+      "deadline": "confirmed",
+      "budget": "confirmed",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H09",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Music academy ke liye website chahiye, all the basics rakhna. Agar possible ho toh blog phase 2 mein dalna. Budget abhi decide nahi hua.",
+    "expected": {
+      "pages": "unclear",
+      "features": "unclear",
+      "content_owner": "missing",
+      "deadline": "missing",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  },
+  {
+    "id": "HI-H10",
+    "language": "hinglish",
+    "split": "held_out",
+    "sourceType": "anonymized_synthetic",
+    "text": "Travel agency ka website redesign chahiye. Packages, Gallery, Contact pages. Text aur photos hum bhejenge. Launch month-end tak chahiye, nothing too flashy.",
+    "expected": {
+      "pages": "confirmed",
+      "features": "missing",
+      "content_owner": "confirmed",
+      "deadline": "unclear",
+      "budget": "missing",
+      "definition_of_done": "missing"
+    }
+  }
+]
