@@ -112,9 +112,13 @@ function collectPatternMatches(
 function isSameClauseTentative(
   text: string,
   featureStart: number,
+  featureEnd: number,
   tentativeRanges: readonly TextRange[],
 ): boolean {
   return tentativeRanges.some((range) => {
+    if (rangesOverlap(featureStart, featureEnd, range.start, range.end)) {
+      return true;
+    }
     if (range.end > featureStart || featureStart - range.end > 30) {
       return false;
     }
@@ -380,7 +384,7 @@ export function extractFeatures(
       negatedFeatures.has(canonical) ||
       negatedRanges.some((r) => rangesOverlap(start, end, r.start, r.end)) ||
       minimizedRanges.some((r) => rangesOverlap(start, end, r.start, r.end)) ||
-      isSameClauseTentative(text, start, tentativeRanges)
+      isSameClauseTentative(text, start, end, tentativeRanges)
     ) {
       continue;
     }
