@@ -161,7 +161,7 @@ export function OriginalRequestPanel({
   return (
     <section
       aria-labelledby="original-request-heading"
-      className="flex min-w-0 flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm lg:sticky lg:top-[76px]"
+      className="no-print flex min-w-0 flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm lg:sticky lg:top-[76px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">

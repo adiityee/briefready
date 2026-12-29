@@ -3,28 +3,28 @@ import {
   Check,
   ClipboardCheck,
   Copy,
+  Download,
   HelpCircle,
   PencilLine,
+  Printer,
   RotateCcw,
 } from 'lucide-react';
-import type { BriefItem, ChecklistField, ItemStatus, ReviewResult } from '../types/brief';
+import type { ChecklistField, ItemStatus, ReviewResult } from '../types/brief';
 import { copyTextToClipboard } from '../utils/clipboard';
 import {
   BRIEF_FIELD_META,
   DELIVERABLES_CHECKLIST_FIELDS,
+  type EditableQuestion,
 } from '../utils/briefHelpers';
-import { isUnquotedManualEdit } from '../utils/override';
-
-const BRIEF_FIELD_ORDER: readonly ChecklistField[] = [
-  'deliverable',
-  'pages',
-  'features',
-  'content_owner',
-  'deadline',
-  'budget',
-  'definition_of_done',
-  'style',
-];
+import {
+  BRIEF_FIELD_ORDER,
+  STATUS_LABEL,
+  buildBriefMarkdown,
+  buildExportMarkdown,
+  downloadMarkdownFile,
+  getFieldProvenance,
+  getItemForField,
+} from '../utils/exportBrief';
 
 const STATUS_BADGE_CONFIG: Record<
   ItemStatus,
@@ -35,17 +35,17 @@ const STATUS_BADGE_CONFIG: Record<
   }
 > = {
   confirmed: {
-    label: 'Confirmed',
+    label: STATUS_LABEL.confirmed,
     badgeClass: 'border-[#065F46]/25 bg-[#ECFDF5] text-[#065F46]',
     Icon: Check,
   },
   unclear: {
-    label: 'Unclear',
+    label: STATUS_LABEL.unclear,
     badgeClass: 'border-[#92400E]/25 bg-[#FFFBEB] text-[#92400E]',
     Icon: HelpCircle,
   },
   missing: {
-    label: 'Missing',
+    label: STATUS_LABEL.missing,
     badgeClass: 'border-[#991B1B]/25 bg-[#FEF2F2] text-[#991B1B]',
     Icon: AlertCircle,
   },
@@ -55,35 +55,20 @@ export interface EditableBriefPanelProps {
   reviewResult: ReviewResult;
   briefEdits: Partial<Record<ChecklistField, string>>;
   checklistState: Partial<Record<ChecklistField, boolean>>;
+  questions?: readonly EditableQuestion[];
+  deliverable?: string;
   onEditField: (field: ChecklistField, value: string) => void;
   onToggleChecklist: (field: ChecklistField) => void;
   onResetToDetected: () => void;
   onNotify: (message: string, tone?: 'success' | 'info' | 'error') => void;
 }
 
-function getItemForField(
-  items: BriefItem[],
-  field: ChecklistField,
-): BriefItem | null {
-  return items.find((item) => item.field === field) ?? null;
-}
-
-function getDetectedBriefValue(item: BriefItem | null): string {
-  if (!item || item.status !== 'confirmed') {
-    return 'To be confirmed';
-  }
-  const trimmed = item.value.trim();
-  return trimmed.length > 0 ? trimmed : 'To be confirmed';
-}
-
-function getEffectiveStatus(item: BriefItem | null): ItemStatus {
-  return item?.status ?? 'missing';
-}
-
 export function EditableBriefPanel({
   reviewResult,
   briefEdits,
   checklistState,
+  questions = [],
+  deliverable,
   onEditField,
   onToggleChecklist,
   onResetToDetected,
@@ -108,88 +93,56 @@ export function EditableBriefPanel({
   });
   const canReset = hasBriefEdits || hasChecklistDiff;
 
-  const getFieldProvenance = (field: ChecklistField) => {
-    const item = getItemForField(reviewResult.items, field);
-    const status = getEffectiveStatus(item);
-    const detectedValue = getDetectedBriefValue(item);
-    const rawOverride = briefEdits[field];
-    const hasBriefOverride =
-      rawOverride !== undefined &&
-      rawOverride.trim() !== detectedValue &&
-      !(detectedValue === 'To be confirmed' && rawOverride.trim() === '');
-    const isUnquotedConfirmed =
-      item !== null &&
-      item.status === 'confirmed' &&
-      isUnquotedManualEdit(item, reviewResult.originalText);
-    const isUserWritten = hasBriefOverride || isUnquotedConfirmed;
-    const hideConfirmedBadge = status === 'confirmed' && isUserWritten;
-    return {
-      item,
-      status,
-      detectedValue,
-      rawOverride,
-      hasBriefOverride,
-      isUserWritten,
-      hideConfirmedBadge,
-    };
-  };
-
   const confirmedFieldCount = BRIEF_FIELD_ORDER.filter((field) => {
-    const { status, isUserWritten } = getFieldProvenance(field);
+    const { status, isUserWritten } = getFieldProvenance(
+      reviewResult,
+      briefEdits,
+      field,
+    );
     return status === 'confirmed' && !isUserWritten;
   }).length;
 
   const userWrittenCount = BRIEF_FIELD_ORDER.filter(
-    (field) => getFieldProvenance(field).isUserWritten,
+    (field) =>
+      getFieldProvenance(reviewResult, briefEdits, field).isUserWritten,
   ).length;
 
-  const buildBriefMarkdown = (): string => {
-    const lines: string[] = [
-      '# Project Scope Brief',
-      '',
-      'Only quote-verified confirmed facts are pre-filled from the client message. User-written values are marked "Your edit". Unclear or missing items remain "To be confirmed" until verified.',
-      '',
-      '## Scope Details',
-    ];
-
-    for (const field of BRIEF_FIELD_ORDER) {
-      const { status, detectedValue, rawOverride, isUserWritten, hideConfirmedBadge } =
-        getFieldProvenance(field);
-      const statusLabel = STATUS_BADGE_CONFIG[status].label;
-      const value =
-        rawOverride !== undefined
-          ? rawOverride.trim().length > 0
-            ? rawOverride.trim()
-            : 'To be confirmed'
-          : detectedValue;
-      const tag = hideConfirmedBadge
-        ? 'Your edit'
-        : isUserWritten
-          ? `${statusLabel} — Your edit`
-          : statusLabel;
-      lines.push(
-        `- **${BRIEF_FIELD_META[field].label}:** ${value} [${tag}]`,
-      );
-    }
-
-    lines.push('', '## Deliverables Checklist');
-    for (const field of DELIVERABLES_CHECKLIST_FIELDS) {
-      const item = getItemForField(reviewResult.items, field);
-      const isChecked = checklistState[field] ?? item?.status === 'confirmed';
-      lines.push(
-        `- [${isChecked ? 'x' : ' '}] ${BRIEF_FIELD_META[field].label}`,
-      );
-    }
-
-    return lines.join('\n');
-  };
-
   const handleCopyBrief = async () => {
-    const ok = await copyTextToClipboard(buildBriefMarkdown());
+    const markdown = buildBriefMarkdown(
+      reviewResult,
+      briefEdits,
+      checklistState,
+    );
+    const ok = await copyTextToClipboard(markdown);
     if (ok) {
       onNotify('Copied to clipboard!', 'success');
     } else {
       onNotify('Could not copy automatically. Please copy manually.', 'error');
+    }
+  };
+
+  const handleDownloadMarkdown = () => {
+    const markdown = buildExportMarkdown(
+      reviewResult,
+      briefEdits,
+      checklistState,
+      questions,
+      deliverable,
+    );
+    const ok = downloadMarkdownFile(markdown, 'briefready-draft.md');
+    if (ok) {
+      onNotify('Downloaded briefready-draft.md.', 'success');
+    } else {
+      onNotify(
+        'Could not download the Markdown file. Try Copy Brief instead.',
+        'error',
+      );
+    }
+  };
+
+  const handlePrint = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
     }
   };
 
@@ -212,7 +165,7 @@ export function EditableBriefPanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="no-print flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onResetToDetected}
@@ -221,6 +174,24 @@ export function EditableBriefPanel({
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Reset to Detected</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadMarkdown}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F8FAFC] sm:min-h-[36px]"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Download .md</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F8FAFC] sm:min-h-[36px]"
+          >
+            <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Print / Save PDF</span>
           </button>
 
           <button
@@ -244,7 +215,7 @@ export function EditableBriefPanel({
             rawOverride,
             isUserWritten,
             hideConfirmedBadge,
-          } = getFieldProvenance(field);
+          } = getFieldProvenance(reviewResult, briefEdits, field);
           const badge = STATUS_BADGE_CONFIG[status];
           const BadgeIcon = badge.Icon;
           const displayValue =
@@ -355,20 +326,15 @@ export function EditableBriefPanel({
             const {
               item,
               status,
-              detectedValue,
-              rawOverride,
+              displayValue,
               isUserWritten,
               hideConfirmedBadge,
-            } = getFieldProvenance(field);
+            } = getFieldProvenance(reviewResult, briefEdits, field);
             const badge = STATUS_BADGE_CONFIG[status];
             const BadgeIcon = badge.Icon;
             const isChecked =
               checklistState[field] ?? item?.status === 'confirmed';
             const checkboxId = `checklist-${field}`;
-            const currentValue =
-              rawOverride !== undefined
-                ? rawOverride.trim() || 'To be confirmed'
-                : detectedValue;
 
             return (
               <li
@@ -399,7 +365,7 @@ export function EditableBriefPanel({
                       {meta.label}
                     </span>
                     <span className="block break-words text-xs text-[#475569]">
-                      {currentValue}
+                      {displayValue}
                     </span>
                   </span>
                 </label>

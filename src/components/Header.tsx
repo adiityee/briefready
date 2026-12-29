@@ -19,7 +19,7 @@ export function Header({
   stressTestButtonRef,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white">
+    <header className="no-print sticky top-0 z-20 border-b border-[#E2E8F0] bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
