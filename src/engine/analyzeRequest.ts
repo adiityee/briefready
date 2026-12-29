@@ -1,85 +1,22 @@
-import type { BriefItem, ChecklistField, ReviewResult } from '../types/brief';
+import type { BriefItem, ReviewResult } from '../types/brief';
+import { FIELD_PRIORITIES, applyFixedChecklist } from './checklist';
+import { extractFacts, type FeatureGuardContext } from './extractors';
 import {
   findStrippedLineRanges,
   isRangeInStrippedLines,
   normalizeRequest,
+  type TextRange,
 } from './normalize';
-import { detectVagueWords, type VagueWordMatch } from './vagueWords';
+import { detectEdgeCaseRules, type EdgeCaseRuleMatch } from './rules';
+import { detectVagueWords } from './vagueWords';
 
-interface MissingChecklistSpec {
-  id: string;
-  field: Exclude<ChecklistField, 'deliverable' | 'style'>;
-  label: string;
-  reason: string;
-  question: string;
-  priority: number;
-}
-
-const FIXED_CHECKLIST_SPECS: readonly MissingChecklistSpec[] = [
-  {
-    id: 'missing-pages',
-    field: 'pages',
-    label: 'Pages',
-    reason: 'No page count or sitemap found in the message.',
-    question: 'Which specific pages do you need included?',
-    priority: 3,
-  },
-  {
-    id: 'missing-features',
-    field: 'features',
-    label: 'Features',
-    reason: 'No functional features or integrations listed.',
-    question: 'What features are required (e.g., contact form, CMS, booking)?',
-    priority: 4,
-  },
-  {
-    id: 'missing-content-owner',
-    field: 'content_owner',
-    label: 'Content Owner',
-    reason: 'Copy, images, and brand asset ownership is unspecified.',
-    question: 'Who will provide the text copy, logo, and images?',
-    priority: 5,
-  },
-  {
-    id: 'missing-deadline',
-    field: 'deadline',
-    label: 'Deadline',
-    reason: 'No target launch date or timeline mentioned.',
-    question: 'What is your target launch date?',
-    priority: 6,
-  },
-  {
-    id: 'missing-budget',
-    field: 'budget',
-    label: 'Budget',
-    reason: 'No budget or investment range found.',
-    question: 'Do you have a target budget range for this project?',
-    priority: 7,
-  },
-  {
-    id: 'missing-definition-of-done',
-    field: 'definition_of_done',
-    label: 'Definition of Done',
-    reason: 'Acceptance criteria and launch sign-off steps are missing.',
-    question: 'What needs to be true for you to consider the project complete?',
-    priority: 8,
-  },
-];
-
-function createMissingItem(spec: MissingChecklistSpec): BriefItem {
-  return {
-    id: spec.id,
-    field: spec.field,
-    label: spec.label,
-    status: 'missing',
-    value: 'To be confirmed',
-    quote: null,
-    start: null,
-    end: null,
-    reason: spec.reason,
-    question: spec.question,
-    priority: spec.priority,
-  };
+function rangesOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): boolean {
+  return aStart < bEnd && aEnd > bStart;
 }
 
 function isValidQuoteSpan(
@@ -140,10 +77,37 @@ function enforceProofLock(
   return { items: verifiedItems, rejectedQuotes };
 }
 
+function buildGuardContext(ruleMatches: readonly EdgeCaseRuleMatch[]): FeatureGuardContext {
+  const negatedFeatures = new Set<string>();
+  const negatedRanges: TextRange[] = [];
+  const minimizedFeatureRanges: TextRange[] = [];
+  const tentativeRanges: TextRange[] = [];
+
+  for (const match of ruleMatches) {
+    if (match.ruleId === 'negation_guard') {
+      negatedRanges.push({ start: match.start, end: match.end });
+      if (match.feature) {
+        negatedFeatures.add(match.feature);
+      }
+    } else if (match.ruleId === 'minimized_complexity') {
+      minimizedFeatureRanges.push({ start: match.start, end: match.end });
+    } else if (match.ruleId === 'tentative_scope') {
+      tentativeRanges.push({ start: match.start, end: match.end });
+    }
+  }
+
+  return {
+    negatedFeatures,
+    negatedRanges,
+    minimizedFeatureRanges,
+    tentativeRanges,
+  };
+}
+
 /**
- * Analyzes a raw client request locally using deterministic rules and Proof Lock
- * quote verification. Returns all 6 fixed checklist items safely even for
- * blank, whitespace-only, or header-only inputs.
+ * Analyzes a raw client request locally using deterministic normalizer,
+ * edge-case rules, vague-term detection, fact extractors, fixed 6-item
+ * checklist enforcement, and Proof Lock quote verification.
  */
 export function analyzeRequest(rawText: string): ReviewResult {
   const analyzedAt = new Date().toISOString();
@@ -153,7 +117,7 @@ export function analyzeRequest(rawText: string): ReviewResult {
     return {
       originalText,
       strippedHeaderCount,
-      items: FIXED_CHECKLIST_SPECS.map(createMissingItem),
+      items: applyFixedChecklist([]),
       rejectedQuotes: [],
       engineMode: 'rules-only',
       analyzedAt,
@@ -161,63 +125,102 @@ export function analyzeRequest(rawText: string): ReviewResult {
   }
 
   const strippedRanges = findStrippedLineRanges(originalText);
-  const vagueMatches = detectVagueWords(originalText).filter(
+
+  const ruleMatches = detectEdgeCaseRules(originalText).filter(
     (match) => !isRangeInStrippedLines(match.start, match.end, strippedRanges),
   );
 
-  const firstMatchByChecklistField = new Map<ChecklistField, VagueWordMatch>();
-  const styleItems: BriefItem[] = [];
+  const guardContext = buildGuardContext(ruleMatches);
 
-  for (const match of vagueMatches) {
-    if (match.field === 'style') {
-      styleItems.push({
-        id: `${match.ruleId}-${match.start}`,
-        field: 'style',
-        label: 'Style & Tone',
-        status: 'unclear',
-        value: match.quote,
-        quote: match.quote,
-        start: match.start,
-        end: match.end,
-        reason: match.reason,
-        ruleId: match.ruleId,
-        question: match.question,
-        priority: 2,
-      });
-      continue;
-    }
+  const extractedFacts = extractFacts(originalText, guardContext).filter(
+    (fact) => !isRangeInStrippedLines(fact.start, fact.end, strippedRanges),
+  );
 
-    if (!firstMatchByChecklistField.has(match.field)) {
-      firstMatchByChecklistField.set(match.field, match);
-    }
-  }
+  // Reuse Day 1 vague-word detector without duplicating spans already covered
+  // by an edge-case rule (e.g., "simple" inside "simple login") or a confirmed
+  // extractor (e.g., a URL containing a vague word).
+  const vagueMatches = detectVagueWords(originalText).filter(
+    (match) =>
+      !isRangeInStrippedLines(match.start, match.end, strippedRanges) &&
+      !ruleMatches.some((rule) =>
+        rangesOverlap(match.start, match.end, rule.start, rule.end),
+      ) &&
+      !extractedFacts.some((fact) =>
+        rangesOverlap(match.start, match.end, fact.start, fact.end),
+      ),
+  );
 
-  const checklistItems = FIXED_CHECKLIST_SPECS.map((spec): BriefItem => {
-    const match = firstMatchByChecklistField.get(spec.field);
-    if (!match) {
-      return createMissingItem(spec);
-    }
+  const ruleItems: BriefItem[] = ruleMatches.map((match) => ({
+    id: `${match.ruleId}-${match.start}`,
+    field: match.field,
+    label: match.label,
+    status: 'unclear',
+    value: match.quote,
+    quote: match.quote,
+    start: match.start,
+    end: match.end,
+    reason: match.reason,
+    ruleId: match.ruleId,
+    question: match.question,
+    priority: match.priority,
+  }));
 
-    return {
-      id: `${match.ruleId}-${spec.field}`,
-      field: spec.field,
-      label: spec.label,
-      status: 'unclear',
-      value: match.quote,
-      quote: match.quote,
-      start: match.start,
-      end: match.end,
-      reason: match.reason,
-      ruleId: match.ruleId,
-      question: match.question,
-      priority: spec.priority,
-    };
-  });
+  const vagueItems: BriefItem[] = vagueMatches.map((match) => ({
+    id: `${match.ruleId}-${match.start}`,
+    field: match.field,
+    label: match.field === 'style' ? 'Style & Tone' : match.field,
+    status: 'unclear',
+    value: match.quote,
+    quote: match.quote,
+    start: match.start,
+    end: match.end,
+    reason: match.reason,
+    ruleId: match.ruleId,
+    question: match.question,
+    priority: FIELD_PRIORITIES[match.field],
+  }));
 
-  const { items, rejectedQuotes } = enforceProofLock(originalText, [
-    ...styleItems,
-    ...checklistItems,
+  const labelByField = new Map<string, string>([
+    ['deliverable', 'Deliverable'],
+    ['pages', 'Pages'],
+    ['features', 'Features'],
+    ['content_owner', 'Content Owner'],
+    ['deadline', 'Deadline'],
+    ['budget', 'Budget'],
+    ['definition_of_done', 'Definition of Done'],
+    ['style', 'Style & Tone'],
   ]);
+
+  const normalizedVagueItems: BriefItem[] = vagueItems.map((item) => ({
+    ...item,
+    label: labelByField.get(item.field) ?? item.label,
+  }));
+
+  const allMatchedItems: BriefItem[] = [
+    ...extractedFacts,
+    ...ruleItems,
+    ...normalizedVagueItems,
+  ];
+
+  // Keep non-checklist items grouped cleanly (deliverables first, then style)
+  // before the fixed 6-item checklist slots.
+  const deliverableItems = allMatchedItems
+    .filter((item) => item.field === 'deliverable')
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  const styleItems = allMatchedItems
+    .filter((item) => item.field === 'style')
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  const checklistCandidates = allMatchedItems
+    .filter((item) => item.field !== 'deliverable' && item.field !== 'style')
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+
+  const checklistApplied = applyFixedChecklist([
+    ...deliverableItems,
+    ...styleItems,
+    ...checklistCandidates,
+  ]);
+
+  const { items, rejectedQuotes } = enforceProofLock(originalText, checklistApplied);
 
   return {
     originalText,
