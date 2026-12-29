@@ -1,5 +1,6 @@
 import type { ChecklistField } from '../types/brief';
 import { FIELD_PRIORITIES } from './checklist';
+import { normalizeApostrophes } from './normalize';
 
 export type EdgeCaseRuleId =
   | 'tentative_scope'
@@ -226,12 +227,13 @@ export function detectEdgeCaseRules(text: string): EdgeCaseRuleMatch[] {
     return [];
   }
 
+  const matchText = normalizeApostrophes(text);
   const rawMatches: EdgeCaseRuleMatch[] = [];
 
   for (const spec of EDGE_CASE_RULE_SPECS) {
     const regex = new RegExp(spec.pattern, spec.flags);
 
-    for (const match of text.matchAll(regex)) {
+    for (const match of matchText.matchAll(regex)) {
       const start = match.index;
       if (typeof start !== 'number') {
         continue;
@@ -241,7 +243,7 @@ export function detectEdgeCaseRules(text: string): EdgeCaseRuleMatch[] {
       const end = start + rawQuote.length;
       const verifiedQuote = text.slice(start, end);
 
-      if (verifiedQuote.length === 0 || verifiedQuote !== rawQuote) {
+      if (verifiedQuote.length === 0 || matchText.slice(start, end) !== rawQuote) {
         continue;
       }
 

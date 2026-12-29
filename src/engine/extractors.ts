@@ -1,6 +1,6 @@
 import type { ChecklistField } from '../types/brief';
 import { FIELD_PRIORITIES } from './checklist';
-import type { TextRange } from './normalize';
+import { normalizeApostrophes, type TextRange } from './normalize';
 import { canonicalizeFeatureName } from './rules';
 
 export interface ExtractedFact {
@@ -59,23 +59,24 @@ function collectPatternMatches(
   spec: PatternExtractorSpec,
   seenKeys?: Set<string>,
 ): ExtractedFact[] {
+  const matchText = normalizeApostrophes(text);
   const regex = new RegExp(spec.pattern, spec.flags);
   const results: ExtractedFact[] = [];
 
-  for (const match of text.matchAll(regex)) {
+  for (const match of matchText.matchAll(regex)) {
     const start = match.index;
     if (typeof start !== 'number') {
       continue;
     }
 
-    let quote = match[0];
+    let rawQuote = text.slice(start, start + match[0].length);
     if (spec.trimTrailingPunctuation) {
-      quote = quote.replace(/[.,;:)!\]]+$/, '');
+      rawQuote = rawQuote.replace(/[.,;:)!\]]+$/, '');
     }
 
-    const trimmedStartOffset = quote.length - quote.trimStart().length;
+    const trimmedStartOffset = rawQuote.length - rawQuote.trimStart().length;
     const adjustedStart = start + trimmedStartOffset;
-    const trimmedQuote = quote.trim();
+    const trimmedQuote = rawQuote.trim();
     const end = adjustedStart + trimmedQuote.length;
 
     if (!hasVerifiedSpan(text, adjustedStart, end, trimmedQuote)) {
@@ -147,10 +148,10 @@ const PAGE_COUNT_SPEC: PatternExtractorSpec = {
 };
 
 const PAGE_NAME_TOKEN =
-  '(?:home|about(?:\\s+us)?|contact(?:\\s+us)?|services?|pricing|faq|blog|portfolio|products?|shop|gallery|team|testimonials?|privacy(?:\\s+policy)?|terms|careers?|menu)';
+  '(?:home|about(?:\\s+us)?|contact(?:\\s+us)?(?!\\s+(?:forms?|details?|info(?:rmation)?|number|email|address)\\b)|services?|pricing|faq|blog|portfolio|products?|shop|gallery|team|testimonials?|privacy(?:\\s+policy)?|terms|careers?|menu(?!\\s+(?:bar|button|dropdown|icon|item)\\b))(?:\\s+page)?';
 
 const NAV_ANCHOR_RE =
-  /\b(?:home|about|contact|services?|pricing|faq|gallery|team|testimonials?|careers?|menu)\b/i;
+  /\b(?:home|about|services?|pricing|faq|gallery|team|testimonials?|careers?|menu|contact(?:\s+us)?\s+page)\b/i;
 
 const PAGE_LIST_SPEC: PatternExtractorSpec = {
   ruleId: 'extract-pages-list',

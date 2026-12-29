@@ -1,5 +1,6 @@
 import type { BriefItem, ChecklistField } from '../types/brief';
 import { FIXED_CHECKLIST_SPECS } from './checklist';
+import { normalizeApostrophes } from './normalize';
 import { NEGATION_GUARD_QUESTION, detectEdgeCaseRules, type EdgeCaseRuleId } from './rules';
 import { detectVagueWords } from './vagueWords';
 
@@ -185,7 +186,8 @@ function splitSegmentIntoClauses(
 }
 
 function hasNegationTrigger(text: string): boolean {
-  if (GENERIC_NEGATION_RE.test(text)) {
+  const matchText = normalizeApostrophes(text);
+  if (GENERIC_NEGATION_RE.test(matchText)) {
     return true;
   }
   return detectEdgeCaseRules(text).some((match) => match.ruleId === 'negation_guard');
@@ -203,7 +205,7 @@ function isNegatedByClauseOrList(
   // Carry a preceding negation across comma-separated list items such as
   // "We don't want a blog, contact form or booking" until a new independent
   // clause introduces its own subject or verb.
-  if (INDEPENDENT_CLAUSE_RE.test(target.text)) {
+  if (INDEPENDENT_CLAUSE_RE.test(normalizeApostrophes(target.text))) {
     return false;
   }
 
@@ -212,7 +214,7 @@ function isNegatedByClauseOrList(
     if (hasNegationTrigger(prev.text)) {
       return true;
     }
-    if (INDEPENDENT_CLAUSE_RE.test(prev.text)) {
+    if (INDEPENDENT_CLAUSE_RE.test(normalizeApostrophes(prev.text))) {
       return false;
     }
   }
@@ -272,9 +274,9 @@ function extractCurrencySymbols(text: string): string[] {
 }
 
 function tokenizeContentKeywords(text: string): string[] {
-  return text
+  return normalizeApostrophes(text)
     .toLowerCase()
-    .replace(/['’]/g, '')
+    .replace(/'/g, '')
     .split(/[^a-z0-9]+/)
     .filter((token) => token.length >= 2 && !STOP_WORDS.has(token) && !/^\d+$/.test(token));
 }
@@ -422,7 +424,7 @@ function applyClarityAndNegationCheck(
     };
   }
 
-  if (EXTRA_TENTATIVE_RE.test(clauseText)) {
+  if (EXTRA_TENTATIVE_RE.test(normalizeApostrophes(clauseText))) {
     return {
       ...item,
       status: 'unclear',

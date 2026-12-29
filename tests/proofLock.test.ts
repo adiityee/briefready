@@ -314,8 +314,11 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
   it('downgrades negated and tentative claims based on the enclosing clause while preserving quote, start, and end', () => {
     const cases: Array<{ text: string; quote: string; field: BriefItem['field'] }> = [
       { text: "We don't want a website", quote: 'website', field: 'deliverable' },
+      { text: 'I don\u2019t want a website', quote: 'website', field: 'deliverable' },
+      { text: 'I don\u2018t want a website', quote: 'website', field: 'deliverable' },
       { text: 'Budget is not ₹25,000', quote: '₹25,000', field: 'budget' },
       { text: "We can't launch on 15 March", quote: '15 March', field: 'deadline' },
+      { text: 'We can\u2019t launch on 15 March', quote: '15 March', field: 'deadline' },
       { text: 'No contact form needed', quote: 'contact form', field: 'features' },
       { text: 'Maybe 5 pages', quote: '5 pages', field: 'pages' },
     ];
@@ -348,7 +351,7 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
     }
   });
 
-  it('carries negation across a comma-separated list in "We don\'t want a blog, contact form or booking"', () => {
+  it('carries negation across a comma-separated list and creates no false Pages item', () => {
     const text = "We don't want a blog, contact form or booking";
     const result = analyzeRequest(text);
 
@@ -362,7 +365,28 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
       expect(text.slice(item.start!, item.end!)).toBe(item.quote);
     }
 
+    const pagesItem = result.items.find((i) => i.field === 'pages');
+    expect(pagesItem?.status).toBe('missing');
+    expect(pagesItem?.quote).toBeNull();
+
     expect(result.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+  });
+
+  it('preserves verbatim curly apostrophes in originalText, quote, start, and end', () => {
+    const text = 'We don\u2019t need payments and we\u2018d like Notion style.';
+    const result = analyzeRequest(text);
+
+    expect(result.originalText).toBe(text);
+    expect(result.rejectedQuotes).toEqual([]);
+
+    const negItem = result.items.find((i) => i.ruleId === 'negation_guard');
+    expect(negItem).toBeDefined();
+    expect(negItem?.status).toBe('unclear');
+    expect(negItem?.quote).toBe('don\u2019t need payments');
+    expect(text.slice(negItem!.start!, negItem!.end!)).toBe('don\u2019t need payments');
+
+    expect(result.items.some((i) => i.ruleId === 'comparison_ref')).toBe(false);
+    expect(result.items.some((i) => i.status === 'confirmed')).toBe(false);
   });
 
   it('stops negation at sentence boundaries (., !, ?, ;, newline), "but", and comma+space after positive items', () => {

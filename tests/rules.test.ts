@@ -268,6 +268,42 @@ describe('extractFacts — all 8 deterministic extractors', () => {
       expect(text.slice(fact.start, fact.end)).toBe(fact.quote);
     }
   });
+
+  it('rejects feature lists like "blog, contact form" as pages while detecting clear page lists', () => {
+    const featureListText = "We don't want a blog, contact form or booking.";
+    expect(
+      extractFacts(featureListText).filter((f) => f.field === 'pages'),
+    ).toEqual([]);
+
+    expect(
+      extractFacts('Need a blog, contact form, and booking.').filter(
+        (f) => f.field === 'pages',
+      ),
+    ).toEqual([]);
+
+    expect(
+      extractFacts('Include blog, contact, and booking.').filter(
+        (f) => f.field === 'pages',
+      ),
+    ).toEqual([]);
+
+    const clearPages = extractFacts('Pages: Home, About, Contact.').filter(
+      (f) => f.field === 'pages',
+    );
+    expect(clearPages.map((f) => f.quote)).toEqual(['Home, About, Contact']);
+
+    const explicitContactPage = extractFacts(
+      'Build Home, About, Services, Contact page.',
+    ).filter((f) => f.field === 'pages');
+    expect(explicitContactPage.map((f) => f.quote)).toEqual([
+      'Home, About, Services, Contact page',
+    ]);
+
+    const blogWithContactPage = extractFacts('Include blog, contact page.').filter(
+      (f) => f.field === 'pages',
+    );
+    expect(blogWithContactPage.map((f) => f.quote)).toEqual(['blog, contact page']);
+  });
 });
 
 describe('analyzeRequest — integration and fixed 6-item checklist', () => {
