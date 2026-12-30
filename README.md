@@ -4,7 +4,7 @@
 > Built by Team **The OverFitters** for **HackTheFuture Hackathon — Round 2 (The Build)**.
 
 ## Live Demo & Walkthrough
-- **Live Production App (Vercel):** https://briefready-app-lyart.vercel.app/
+- **Live Production App (Vercel):** https://briefready-app-lyart.vercel.app
 - **60-Second Silent Walkthrough Video:** `[PENDING — INSERT_VIDEO_URL]`
 - **Source Repository:** https://github.com/adiityee/briefready
 
@@ -14,7 +14,7 @@ Paste one raw client message (for example, `"Build a modern website quickly"`) a
 ## Architecture & Proof Lock (3-Step Verifier)
 BriefReady runs **100% client-side** in the browser with zero backend, zero accounts, zero external font CDN requests (`index.html` and `src/index.css` use system font stacks only), zero bundled API keys, and zero network calls from the live UI (`src/App.tsx` and `src/components/*`).
 
-- **Strict CSP (`connect-src 'none'`):** `vercel.json` is committed on `develop` and `main` (merged in PR #32, `19103b9`) with `Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, enforcing zero outbound API or font requests at runtime.
+- **Strict CSP (`connect-src 'none'`):** `vercel.json` is committed on `develop` and `main` (merged in PR #32, `19103b9`) with `Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, enforcing zero outbound API or font requests at runtime — **verified live on 2026-12-30** on https://briefready-app-lyart.vercel.app via DevTools Console blocking external `fetch()` calls (`example.com` and `claude.ai`) with `0` app errors.
 - **Privacy & Storage:** `localStorage` access is wrapped in `try/catch` with an in-memory fallback (`src/utils/storage.ts`), alongside a **Session only** switch and **Clear Data** reset button. Pasted client text is rendered strictly as plain JSX text (never `dangerouslySetInnerHTML` or `innerHTML`).
 
 1. **Step A — Propose:** The normalizer (`src/engine/normalize.ts`) strips forwarded email headers/quoted threads, then deterministic extractors + 7 edge-case regex rules + vague-word detectors + unsettled budget/deadline checks (`src/engine/uncertainty.ts`) + evidence checks and Hinglish patterns (`PR #28`) propose candidate `{ field, status, value, quote, start, end }` items.
