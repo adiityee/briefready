@@ -1,6 +1,6 @@
 # Updated Round 2 Project PDF — Slide/Page Content Outline (`v2.2-round2`)
 
-> Synced to `develop` (`ac92a21`) + `docs/round2-v22-final` and live Vercel URL `https://briefready-app-lyart.vercel.app/`. Capture fresh screenshots from the live Production URL in a clean Incognito window — never use mockups or fabricated numbers.
+> Synced to `develop` (`cfebb73`) and live Vercel URL https://briefready-app-lyart.vercel.app. Capture fresh screenshots from the live Production URL in a clean Incognito window — never use mockups or fabricated numbers.
 
 ## Page 1 — Title & Live Links
 - **Title:** BriefReady — Project Brief Review (`v2.2-round2`, Round 2: The Build)
@@ -27,7 +27,7 @@ Capture **5 real screenshots** from the live `v2.2-round2` build (1080p clean In
 ## Page 4 — Technical Architecture, Export & Security
 - **Exact versions from `package.json`:** React `^19.3.1`, `react-dom` `^19.3.1`, `lucide-react` `^1.96.0`, Vite `^8.4.5`, `@vitejs/plugin-react` `^6.3.1`, TypeScript `~7.1.2`, Tailwind CSS `^3.4.19`, PostCSS `^8.5.35`, Autoprefixer `^10.7.1`, Vitest `^5.1.2`, Testing Library (`@testing-library/react` `^16.3.3`, `@testing-library/jest-dom` `^8.0.0`), `jsdom` `^29.1.1`, `oxlint` `^1.98.0` (`typecheck` runs `tsc -p tsconfig.app.json --noEmit`).
 - **Client-side exports (`PR #27`):** `Download .md` (`src/utils/exportBrief.ts`, escaping `<` and `>`) and clean `@media print` layout (`src/components/PrintBriefView.tsx`).
-- **Privacy & strict CSP (`connect-src 'none'`):** Zero backend, zero accounts, zero external font CDNs (system sans-serif/monospace stack), zero bundled API keys, zero network calls from the live UI, `try/catch` `localStorage` + `Session only` switch + `Clear Data`. `vercel.json` containing `default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` is merged on `develop` (PR #32, `19103b9`) and `main` (PR #33, `27bd37a`). Confirm the live HTTP response header on `https://briefready-app-lyart.vercel.app/` before final PDF export.
+- **Privacy & strict CSP (`connect-src 'none'` — live verified):** Zero backend, zero accounts, zero external font CDNs (system sans-serif/monospace stack), zero bundled API keys, zero network calls from the live UI, `try/catch` `localStorage` + `Session only` switch + `Clear Data`. `vercel.json` containing `default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` is merged on `develop` (PR #32, `19103b9`) and `main` (PR #33, `27bd37a`), and was **verified live on 2026-12-30** on https://briefready-app-lyart.vercel.app via DevTools Console blocking external `fetch()` calls (`example.com` and `claude.ai`) with `0` app errors.
 - **Accessibility & safety:** Plain-text JSX slicing (never `dangerouslySetInnerHTML`), WCAG 2.2 SC 1.4.1 icon + text + color badges, keyboard `:focus-visible`, `"Your edit"` manual-override guard, `20,000`-character limit notice, 7 regex edge-case rules + negation guard + unsettled budget/deadline checks + forwarded email header stripper + **7 Vitest test files / 117 passing tests**.
 
 ## Page 5 — Evaluation Results & QA Smoke Matrix (Real Computed Data Only)
