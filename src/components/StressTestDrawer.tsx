@@ -172,7 +172,7 @@ export function StressTestDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
+    <div className="no-print fixed inset-0 z-50 flex justify-end" role="presentation">
       <div
         aria-hidden="true"
         onClick={onClose}

@@ -108,7 +108,7 @@ export function QuestionsPanel({
         <button
           type="button"
           onClick={onResetQuestions}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F8FAFC] sm:min-h-[32px]"
+          className="no-print inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors duration-150 hover:bg-[#F8FAFC] sm:min-h-[32px]"
         >
           <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Reset Questions</span>

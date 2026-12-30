@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeRequest } from '../src/engine/analyzeRequest';
 import { isValueSupportedByQuote, verifyWithProofLock } from '../src/engine/proofLock';
 import { NEGATION_GUARD_QUESTION } from '../src/engine/rules';
-import type { BriefItem } from '../src/types/brief';
+import type { BriefItem, ReviewResult } from '../src/types/brief';
 
 function makeCandidate(overrides: Partial<BriefItem> = {}): BriefItem {
   return {
@@ -492,12 +492,19 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
       {
         text: 'Payment baad mein',
         quote: 'Payment',
+        mergedQuote: 'Payment baad mein',
         field: 'features',
         ruleId: 'tentative_scope',
       },
     ];
 
-    for (const { text, quote, field, ruleId } of cases) {
+    for (const { text, quote, mergedQuote, field, ruleId } of cases as Array<{
+      text: string;
+      quote: string;
+      mergedQuote?: string;
+      field: BriefItem['field'];
+      ruleId: 'negation_guard' | 'tentative_scope';
+    }>) {
       const start = text.indexOf(quote);
       const end = start + quote.length;
 
@@ -515,13 +522,24 @@ describe('verifyWithProofLock — Step C clause-level negation & tentative check
       const result = analyzeRequest(text);
       expect(result.rejectedQuotes).toEqual([]);
       expect(result.items.filter((i) => i.status === 'confirmed')).toEqual([]);
-      const downgraded = result.items.find((i) => i.field === field && i.quote === quote);
+      const expectedQuote = mergedQuote ?? quote;
+      const expectedStart = text.indexOf(expectedQuote);
+      const expectedEnd = expectedStart + expectedQuote.length;
+      const downgraded = result.items.find(
+        (i) => i.field === field && i.quote === expectedQuote,
+      );
       expect(downgraded?.status).toBe('unclear');
       expect(downgraded?.ruleId).toBe(ruleId);
-      expect(downgraded?.start).toBe(start);
-      expect(downgraded?.end).toBe(end);
+      expect(downgraded?.start).toBe(expectedStart);
+      expect(downgraded?.end).toBe(expectedEnd);
       expect(downgraded?.question).toBeTruthy();
-      expect(text.slice(downgraded!.start!, downgraded!.end!)).toBe(quote);
+      expect(text.slice(downgraded!.start!, downgraded!.end!)).toBe(expectedQuote);
+      if (mergedQuote) {
+        expect(downgraded?.value).toBe(quote);
+        expect(
+          downgraded?.checks?.some((c) => c.id === 'not_tentative' && !c.passed && Boolean(c.note)),
+        ).toBe(true);
+      }
     }
   });
 
@@ -596,5 +614,249 @@ describe('analyzeRequest — mandatory Proof Lock end-to-end invariants', () => 
         }
       }
     }
+  });
+});
+
+describe('verifyWithProofLock — EvidenceCheck audit trail & compatibility', () => {
+  it('records all 5 passing checks for a clean confirmed claim', () => {
+    const text = 'Build a website with 5 pages by 15 March.';
+    const start = text.indexOf('5 pages');
+    const end = start + '5 pages'.length;
+
+    const result = verifyWithProofLock(text, [
+      makeCandidate({
+        field: 'pages',
+        label: 'Pages',
+        status: 'confirmed',
+        value: '5 pages',
+        quote: '5 pages',
+        start,
+        end,
+      }),
+    ]);
+
+    expect(result.items[0].status).toBe('confirmed');
+    expect(result.items[0].checks).toEqual([
+      { id: 'exact_quote', passed: true },
+      { id: 'value_supported', passed: true },
+      { id: 'not_negated', passed: true },
+      { id: 'not_tentative', passed: true },
+      { id: 'not_vague', passed: true },
+    ]);
+  });
+
+  it('stops at exact_quote failure with a reason and does not record skipped checks', () => {
+    const text = 'Build a website.';
+    const result = verifyWithProofLock(text, [
+      makeCandidate({
+        field: 'budget',
+        label: 'Budget',
+        status: 'confirmed',
+        value: '₹50,000',
+        quote: '₹50,000',
+        start: 0,
+        end: 7,
+      }),
+    ]);
+
+    expect(result.items[0].status).toBe('missing');
+    expect(result.items[0].checks).toHaveLength(1);
+    expect(result.items[0].checks?.[0].id).toBe('exact_quote');
+    expect(result.items[0].checks?.[0].passed).toBe(false);
+    expect(result.items[0].checks?.[0].note).toBeTruthy();
+  });
+
+  it('records exact_quote pass and value_supported failure with reason when value is unsupported', () => {
+    const text = 'Build a website.';
+    const start = text.indexOf('website');
+    const result = verifyWithProofLock(text, [
+      makeCandidate({
+        field: 'pages',
+        label: 'Pages',
+        status: 'confirmed',
+        value: '5 pages',
+        quote: 'website',
+        start,
+        end: start + 'website'.length,
+      }),
+    ]);
+
+    expect(result.items[0].status).toBe('missing');
+    expect(result.items[0].checks?.map((c) => [c.id, c.passed])).toEqual([
+      ['exact_quote', true],
+      ['value_supported', false],
+    ]);
+    expect(result.items[0].checks?.[1].note).toBeTruthy();
+  });
+
+  it('records only exact_quote for a pre-existing unclear candidate', () => {
+    const text = 'Need it jaldi.';
+    const start = text.indexOf('jaldi');
+    const result = verifyWithProofLock(text, [
+      makeCandidate({
+        field: 'deadline',
+        label: 'Deadline',
+        status: 'unclear',
+        value: 'jaldi',
+        quote: 'jaldi',
+        start,
+        end: start + 'jaldi'.length,
+        source: 'llm',
+      }),
+    ]);
+
+    expect(result.items[0].status).toBe('unclear');
+    expect(result.items[0].source).toBe('llm');
+    expect(result.items[0].checks).toEqual([{ id: 'exact_quote', passed: true }]);
+  });
+
+  it('records failed not_negated check with reason for "nahi chahiye" and never confirms it', () => {
+    const text = 'Booking nahi chahiye';
+    const result = analyzeRequest(text);
+
+    expect(result.items.filter((i) => i.status === 'confirmed')).toEqual([]);
+    const booking = result.items.find((i) => i.field === 'features' && i.quote === 'Booking');
+    expect(booking?.status).toBe('unclear');
+    expect(text.slice(booking!.start!, booking!.end!)).toBe('Booking');
+    expect(booking?.checks?.map((c) => [c.id, c.passed])).toEqual([
+      ['exact_quote', true],
+      ['value_supported', true],
+      ['not_negated', false],
+    ]);
+    expect(booking?.checks?.[2].note).toBeTruthy();
+  });
+
+  it('records failed not_tentative check for tentative and unsettled budget/deadline claims', () => {
+    const tentativeText = 'Payment baad mein';
+    const tentativeStart = tentativeText.indexOf('Payment');
+    const tentative = verifyWithProofLock(tentativeText, [
+      makeCandidate({
+        field: 'features',
+        label: 'Features',
+        status: 'confirmed',
+        value: 'Payment',
+        quote: 'Payment',
+        start: tentativeStart,
+        end: tentativeStart + 'Payment'.length,
+      }),
+    ]);
+    expect(tentative.items[0].status).toBe('unclear');
+    expect(tentative.items[0].checks?.map((c) => [c.id, c.passed])).toEqual([
+      ['exact_quote', true],
+      ['value_supported', true],
+      ['not_negated', true],
+      ['not_tentative', false],
+    ]);
+    expect(tentative.items[0].checks?.[3].note).toBeTruthy();
+
+    const uncertainText = 'Budget is ₹30,000? Not sure yet.';
+    const uncertainStart = uncertainText.indexOf('₹30,000');
+    const uncertain = verifyWithProofLock(uncertainText, [
+      makeCandidate({
+        field: 'budget',
+        label: 'Budget',
+        status: 'confirmed',
+        value: '₹30,000',
+        quote: '₹30,000',
+        start: uncertainStart,
+        end: uncertainStart + '₹30,000'.length,
+      }),
+    ]);
+    expect(uncertain.items[0].status).toBe('unclear');
+    expect(uncertain.items[0].ruleId).toBe('uncertainty_guard');
+    expect(uncertain.items[0].checks?.map((c) => [c.id, c.passed])).toEqual([
+      ['exact_quote', true],
+      ['value_supported', true],
+      ['not_negated', true],
+      ['not_tentative', false],
+    ]);
+    expect(uncertain.items[0].checks?.[3].note).toBeTruthy();
+  });
+
+  it('records failed not_vague check with reason for vague claims and notes URL skip', () => {
+    const vagueText = 'Build a modern website.';
+    const vagueStart = vagueText.indexOf('modern website');
+    const vague = verifyWithProofLock(vagueText, [
+      makeCandidate({
+        field: 'deliverable',
+        label: 'Deliverable',
+        status: 'confirmed',
+        value: 'modern website',
+        quote: 'modern website',
+        start: vagueStart,
+        end: vagueStart + 'modern website'.length,
+      }),
+    ]);
+    expect(vague.items[0].status).toBe('unclear');
+    expect(vague.items[0].checks?.map((c) => [c.id, c.passed])).toEqual([
+      ['exact_quote', true],
+      ['value_supported', true],
+      ['not_negated', true],
+      ['not_tentative', true],
+      ['not_vague', false],
+    ]);
+    expect(vague.items[0].checks?.[4].note).toBeTruthy();
+
+    const urlText = 'Reference: https://clean-modern.example.com';
+    const url = 'https://clean-modern.example.com';
+    const urlStart = urlText.indexOf(url);
+    const urlResult = verifyWithProofLock(urlText, [
+      makeCandidate({
+        field: 'style',
+        label: 'Style & Tone',
+        status: 'confirmed',
+        value: url,
+        quote: url,
+        start: urlStart,
+        end: urlStart + url.length,
+      }),
+    ]);
+    expect(urlResult.items[0].status).toBe('confirmed');
+    expect(urlResult.items[0].checks?.find((c) => c.id === 'not_vague')).toEqual({
+      id: 'not_vague',
+      passed: true,
+      note: 'Skipped vague-word check for concrete URL.',
+    });
+  });
+
+  it('keeps old saved reviews without checks, source, or durationMs valid and sets them on new analyses', () => {
+    const oldSavedReview: ReviewResult = {
+      originalText: 'Build a website.',
+      strippedHeaderCount: 0,
+      items: [
+        {
+          id: 'old-missing',
+          field: 'budget',
+          label: 'Budget',
+          status: 'missing',
+          value: 'To be confirmed',
+          quote: null,
+          start: null,
+          end: null,
+          reason: 'No budget found.',
+          question: 'Do you have a target budget range for this project?',
+          priority: 6,
+        },
+      ],
+      rejectedQuotes: [],
+      engineMode: 'rules-only',
+      analyzedAt: '2026-12-01T00:00:00.000Z',
+    };
+
+    const checkedOld = verifyWithProofLock(oldSavedReview.originalText, oldSavedReview.items);
+    expect(checkedOld.items[0].checks).toBeUndefined();
+    expect(checkedOld.items[0].source).toBeUndefined();
+    expect(oldSavedReview.durationMs).toBeUndefined();
+
+    const fresh = analyzeRequest('Need a website with 5 pages.');
+    expect(typeof fresh.durationMs).toBe('number');
+    expect(fresh.durationMs!).toBeGreaterThanOrEqual(0);
+    for (const item of fresh.items) {
+      expect(item.source).toBe('rule');
+    }
+
+    const empty = analyzeRequest('');
+    expect(typeof empty.durationMs).toBe('number');
+    expect(empty.durationMs!).toBeGreaterThanOrEqual(0);
   });
 });

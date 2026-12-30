@@ -12,6 +12,7 @@ import {
 import { EditableBriefPanel } from './components/EditableBriefPanel';
 import { Header } from './components/Header';
 import { OriginalRequestPanel } from './components/OriginalRequestPanel';
+import { PrintBriefView } from './components/PrintBriefView';
 import { QuestionsPanel } from './components/QuestionsPanel';
 import {
   ReviewCards,
@@ -606,7 +607,7 @@ export default function App() {
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#1E3A8A] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+        className="no-print sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#1E3A8A] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
       >
         Skip to main content
       </a>
@@ -622,7 +623,7 @@ export default function App() {
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-4 py-5 sm:px-6"
+        className="no-print mx-auto max-w-7xl px-4 py-5 sm:px-6"
       >
         <div role="status" aria-live="polite" className="sr-only">
           {notice}
@@ -685,7 +686,7 @@ export default function App() {
                     Paste a client message on the left, or try a synthetic
                     sample right away:
                   </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="no-print flex flex-wrap gap-2">
                     {SAMPLE_REQUESTS.map((sample) => (
                       <button
                         key={sample.id}
@@ -831,6 +832,8 @@ export default function App() {
                     reviewResult={reviewResult}
                     briefEdits={briefEdits}
                     checklistState={checklistState}
+                    questions={questions}
+                    deliverable={confirmedDeliverable}
                     onEditField={handleEditBriefField}
                     onToggleChecklist={handleToggleChecklist}
                     onResetToDetected={handleResetBriefToDetected}
@@ -866,12 +869,22 @@ export default function App() {
         returnFocusRef={stressTestButtonRef}
       />
 
+      {reviewResult && (
+        <PrintBriefView
+          reviewResult={reviewResult}
+          briefEdits={briefEdits}
+          checklistState={checklistState}
+          questions={questions}
+          deliverable={confirmedDeliverable}
+        />
+      )}
+
       {/* Level-2 toast notification (zero layout jump) */}
       {toast && (
         <div
           role={toast.tone === 'error' ? 'alert' : 'status'}
           aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
-          className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center sm:left-auto sm:right-6 sm:justify-end"
+          className="no-print pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center sm:left-auto sm:right-6 sm:justify-end"
         >
           <div
             className={`toast-enter pointer-events-auto flex max-w-sm items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${TOAST_STYLE[toast.tone]}`}
