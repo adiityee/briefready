@@ -343,6 +343,62 @@ function createAbortErrorReason(timedOut: boolean): string {
     : 'Model request was cancelled.';
 }
 
+function createAbortError(): DOMException {
+  return new DOMException('The operation was aborted.', 'AbortError');
+}
+
+function readJsonWithAbort(
+  response: Response,
+  abortSignal: AbortSignal,
+): Promise<unknown> {
+  if (abortSignal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+
+  return new Promise<unknown>((resolve, reject) => {
+    let settled = false;
+
+    const onAbort = (): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      reject(createAbortError());
+    };
+
+    abortSignal.addEventListener('abort', onAbort, { once: true });
+
+    let jsonPromise: Promise<unknown>;
+    try {
+      jsonPromise = Promise.resolve(response.json());
+    } catch (error) {
+      abortSignal.removeEventListener('abort', onAbort);
+      settled = true;
+      reject(error);
+      return;
+    }
+
+    jsonPromise.then(
+      (data) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        abortSignal.removeEventListener('abort', onAbort);
+        resolve(data);
+      },
+      (error: unknown) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        abortSignal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /**
  * Optional single-attempt Gemini `generateContent` adapter.
  * - Sends ONLY `options.maskedText` after verifying `userApprovedMaskedText === true`.
@@ -418,9 +474,9 @@ export async function assistWithGemini(
 
   const endpoint = `${GEMINI_API_ORIGIN}/v1beta/models/${encodeURIComponent(trimmedModel)}:generateContent`;
 
-  let response: Response;
+  let responseBody: unknown;
   try {
-    response = await activeFetch(endpoint, {
+    const response = await activeFetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -443,10 +499,28 @@ export async function assistWithGemini(
       }),
       signal: controller.signal,
     });
+
+    if (!response.ok) {
+      return buildFailureResult(
+        rulesResult,
+        `Model request failed with HTTP ${response.status}.`,
+      );
+    }
+
+    try {
+      responseBody = await readJsonWithAbort(response, controller.signal);
+    } catch {
+      const reason = timedOut
+        ? createAbortErrorReason(true)
+        : signal?.aborted || controller.signal.aborted
+          ? createAbortErrorReason(false)
+          : 'Model response was not valid JSON.';
+      return buildFailureResult(rulesResult, reason);
+    }
   } catch {
     const reason = timedOut
       ? createAbortErrorReason(true)
-      : signal?.aborted
+      : signal?.aborted || controller.signal.aborted
         ? createAbortErrorReason(false)
         : 'Model request failed due to a network error.';
     return buildFailureResult(rulesResult, reason);
@@ -455,20 +529,6 @@ export async function assistWithGemini(
     if (signal) {
       signal.removeEventListener('abort', onCallerAbort);
     }
-  }
-
-  if (!response.ok) {
-    return buildFailureResult(
-      rulesResult,
-      `Model request failed with HTTP ${response.status}.`,
-    );
-  }
-
-  let responseBody: unknown;
-  try {
-    responseBody = await response.json();
-  } catch {
-    return buildFailureResult(rulesResult, 'Model response was not valid JSON.');
   }
 
   const modelText = parseGeminiTextPayload(responseBody);

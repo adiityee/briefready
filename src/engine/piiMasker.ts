@@ -20,7 +20,9 @@ export interface PiiMaskResult {
 const MASK_TOKEN_RE = /\[REDACTED_(?:EMAIL|PHONE)\]/i;
 const EMAIL_PATTERN = '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}';
 const PHONE_CANDIDATE_PATTERN =
-  '(?<![A-Za-z0-9.,₹$€£])(?:\\(\\+\\d{1,3}\\)[ \\t.-]?|\\+\\d{1,3}[ \\t.-]?)?(?:\\(\\d{2,5}\\)[ \\t.-]?)?\\d[\\d \\t().-]{5,18}\\d(?![A-Za-z0-9])';
+  '(?<![A-Za-z0-9₹$€£])(?:\\(\\+\\d{1,3}\\)[ \\t.-]?|\\+\\d{1,3}[ \\t.-]?)?(?:\\(\\d{2,5}\\)[ \\t.-]?)?\\d[\\d \\t().-]{5,18}\\d(?![A-Za-z0-9])';
+const NUMERIC_SEPARATOR_PREFIX_RE = /\d[.,]$/;
+const DECIMAL_LIKE_RE = /^\d{1,2}\.\d{6,}$/;
 const DATE_LIKE_RE = /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/;
 const CURRENCY_OR_AMOUNT_PREFIX_RE =
   /(?:[₹$€£]|\b(?:rs\.?|inr|usd|eur|gbp|rupees?|dollars?|euros?|pounds?|budget|price|cost|amount)(?:[ \t]*(?:is|of|around|approx\.?|:|-|~))?)[ \t]*$/i;
@@ -55,14 +57,20 @@ function isLikelyPhoneNumber(text: string, start: number, candidate: string): bo
     return false;
   }
 
-  // Never mask numeric dates such as 2026-12-30 or 15.03.2026.
-  if (DATE_LIKE_RE.test(trimmed)) {
+  // Never mask numeric dates such as 2026-12-30 or 15.03.2026, or decimal numbers like 3.1415926535.
+  if (DATE_LIKE_RE.test(trimmed) || DECIMAL_LIKE_RE.test(trimmed)) {
+    return false;
+  }
+
+  // Never mask amounts/decimals glued after a digit and "." or "," (e.g. 1,50,000, 3.1415926535),
+  // while still masking phones glued after labels such as "Ph.9876543210" or "WhatsApp,9876543210".
+  const prefixStart = Math.max(0, start - 20);
+  const prefix = text.slice(prefixStart, start);
+  if (NUMERIC_SEPARATOR_PREFIX_RE.test(prefix)) {
     return false;
   }
 
   // Never mask amounts or budgets immediately preceded by currency/amount cues.
-  const prefixStart = Math.max(0, start - 20);
-  const prefix = text.slice(prefixStart, start);
   if (CURRENCY_OR_AMOUNT_PREFIX_RE.test(prefix)) {
     return false;
   }

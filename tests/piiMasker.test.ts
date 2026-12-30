@@ -74,6 +74,32 @@ describe('maskPii', () => {
     expect(result.maskedText).toBe(input);
     expect(result.phoneCount).toBe(0);
   });
+
+  it('masks phones immediately preceded by label punctuation like Ph. or WhatsApp,', () => {
+    const input =
+      'Reach us at Ph.9876543210 or WhatsApp,9876543210. Intl: Ph.+91 98765 43210 and WhatsApp,+91-98765-43210.';
+    const result = maskPii(input);
+
+    expect(result.maskedText).toBe(
+      `Reach us at Ph.${PHONE_MASK_TOKEN} or WhatsApp,${PHONE_MASK_TOKEN}. Intl: Ph.${PHONE_MASK_TOKEN} and WhatsApp,${PHONE_MASK_TOKEN}.`,
+    );
+    expect(result.phoneCount).toBe(4);
+  });
+
+  it('still leaves ₹25,000, 1,50,000, 15.03.2027, Budget 25000 - 35000, and numeric separators unmasked', () => {
+    const input = [
+      'Quote: ₹25,000 (alt 1,50,000).',
+      'Date: 15.03.2027.',
+      'Budget 25000 - 35000.',
+      'Decimal/grouped: 3.1415926535 and 1,2345678901.',
+    ].join('\n');
+
+    const result = maskPii(input);
+
+    expect(result.maskedText).toBe(input);
+    expect(result.phoneCount).toBe(0);
+    expect(result.emailCount).toBe(0);
+  });
 });
 
 describe('containsMaskToken', () => {

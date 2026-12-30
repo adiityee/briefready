@@ -434,4 +434,118 @@ describe('assistWithGemini', () => {
     expect(result.llmFailed).toBe(true);
     expect(result.llmErrorReason).toBe('Invalid model name.');
   });
+
+  it('times out and clears timers when response.json() stalls after headers arrive', async () => {
+    vi.useFakeTimers();
+    const originalText = 'Need a 5-page website.';
+    const rulesResult = analyzeRequest(originalText);
+
+    const stalledResponse = {
+      ok: true,
+      status: 200,
+      json: () => new Promise<unknown>(() => {}),
+    } as unknown as Response;
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(stalledResponse);
+
+    const promise = assistWithGemini({
+      originalText,
+      maskedText: originalText,
+      userApprovedMaskedText: true,
+      rulesResult,
+      apiKey: FAKE_API_KEY,
+      model: MODEL_NAME,
+      fetchFn: fetchMock,
+    });
+
+    await vi.advanceTimersByTimeAsync(LLM_TIMEOUT_MS);
+    const result = await promise;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.llmFailed).toBe(true);
+    expect(result.engineMode).toBe('rules-only');
+    expect(result.items).toEqual(rulesResult.items);
+    expect(result.llmErrorReason).toContain('timed out');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels and clears timers on caller abort when response.json() stalls', async () => {
+    vi.useFakeTimers();
+    const originalText = 'Need a 5-page website.';
+    const rulesResult = analyzeRequest(originalText);
+    const controller = new AbortController();
+
+    let resolveFetch!: (value: Response) => void;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const promise = assistWithGemini({
+      originalText,
+      maskedText: originalText,
+      userApprovedMaskedText: true,
+      rulesResult,
+      apiKey: FAKE_API_KEY,
+      model: MODEL_NAME,
+      signal: controller.signal,
+      fetchFn: fetchMock,
+    });
+
+    resolveFetch({
+      ok: true,
+      status: 200,
+      json: () => new Promise<unknown>(() => {}),
+    } as unknown as Response);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+    const result = await promise;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.llmFailed).toBe(true);
+    expect(result.engineMode).toBe('rules-only');
+    expect(result.items).toEqual(rulesResult.items);
+    expect(result.llmErrorReason).toContain('cancelled');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears the timeout timer on non-2xx HTTP responses and on success', async () => {
+    vi.useFakeTimers();
+    const originalText = 'Need a 5-page website.';
+    const rulesResult = analyzeRequest(originalText);
+
+    const fetch401 = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('{}', { status: 401 }));
+    const res401 = await assistWithGemini({
+      originalText,
+      maskedText: originalText,
+      userApprovedMaskedText: true,
+      rulesResult,
+      apiKey: FAKE_API_KEY,
+      model: MODEL_NAME,
+      fetchFn: fetch401,
+    });
+    expect(res401.llmFailed).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+
+    const fetchOk = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(makeGeminiResponse(JSON.stringify({ items: [] })));
+    const resOk = await assistWithGemini({
+      originalText,
+      maskedText: originalText,
+      userApprovedMaskedText: true,
+      rulesResult,
+      apiKey: FAKE_API_KEY,
+      model: MODEL_NAME,
+      fetchFn: fetchOk,
+    });
+    expect(resOk.llmFailed).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
