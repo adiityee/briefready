@@ -5,7 +5,7 @@
 
 ## Live Demo & Walkthrough
 - **Live Production App (Vercel):** https://briefready-app-lyart.vercel.app/
-- **60-Second Silent Walkthrough Video:** `[PENDING — INSERT_VIDEO_URL]`
+- **60-Second Silent Walkthrough Video:** https://youtu.be/D7qNcJnjdYg
 - **Source Repository:** https://github.com/adiityee/briefready
 
 ## Overview
