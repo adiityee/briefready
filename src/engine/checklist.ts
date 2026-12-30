@@ -95,6 +95,7 @@ export function createMissingItem(spec: MissingChecklistSpec): BriefItem {
     reason: spec.reason,
     question: spec.question,
     priority: spec.priority,
+    source: 'rule',
   };
 }
 
