@@ -1,8 +1,8 @@
 # BriefReady — QA & Evaluation Testing Report (Round 2, v2.2)
 
-> Product, Data & Research Lead: **Samruddhi Jagdale** (`@Samruddhi-2746`) *(synced on `docs/round2-v22` by Aditi Patil while Samruddhi is temporarily unavailable; zero logged QA items altered and zero metrics invented)*  
+> Product, Data & Research Lead: **Samruddhi Jagdale** (`@Samruddhi-2746`) *(synced on `docs/round2-v22-final` by Aditi Patil while Samruddhi is temporarily unavailable; zero logged QA items altered and zero metrics invented)*  
 > Live Production URL: https://briefready-app-lyart.vercel.app/  
-> Current `develop` baseline: `94b9b0e` (`7` Vitest files, **`117` passing tests** via `npm run test -- --run`, including `eval/run_eval.test.ts` (2), `tests/uncertainty.test.ts` (30), `tests/proofLock.test.ts` (28), `tests/rules.test.ts` (24), `tests/llmAdapter.test.ts` (15), `tests/normalize.test.ts` (10), and `tests/piiMasker.test.ts` (8)).
+> Current `develop` baseline: `ac92a21` (`7` Vitest files, **`117` passing tests** via `npm run test -- --run`, including `eval/run_eval.test.ts` (2), `tests/uncertainty.test.ts` (30), `tests/proofLock.test.ts` (28), `tests/rules.test.ts` (24), `tests/llmAdapter.test.ts` (15), `tests/normalize.test.ts` (10), and `tests/piiMasker.test.ts` (8)).
 
 ---
 
@@ -24,7 +24,7 @@ $env:WRITE_EVAL="1"; npx vitest --run eval/run_eval; Remove-Item Env:WRITE_EVAL
 | **Combined `unclear` F1 (P / R)** | `70.3%` (`100.0%` / `54.2%`) | `73.7%` (`100.0%` / `58.3%`) | `72.7%` (`100.0%` / `57.1%`) |
 | **Combined `missing` F1 (P / R)** | `86.4%` (`76.1%` / `100.0%`) | `87.1%` (`77.1%` / `100.0%`) | `90.0%` (`81.8%` / `100.0%`) |
 
-*\*Live post-PR #28 (`090e0f2`) output verified directly by `npm run test -- --run` on `docs/round2-v22`; `eval/score_summary_latest.csv` and `eval/score_summary_blind10.csv` hold these updated rows as uncommitted working-tree changes, while `HEAD` still holds the pre-PR #28 snapshot (`102/102` held-out with `unclear` F1 `70.3%` / `missing` F1 `86.4%`, and `43/43` blind-10 with `unclear` F1 `60.0%` / `missing` F1 `87.1%`).*
+*\*Post-PR #28 (`090e0f2`) output verified directly by `npx vitest --run eval/run_eval`; `eval/score_summary_latest.csv` (committed in PR #31) and `eval/score_summary_blind10.csv` (committed on `docs/round2-v22-final`) hold these updated rows, while frozen `eval/score_summary.csv` remains untouched at the v2.0 baseline (`102/102`).*
 
 ### Per-Language Breakdown (Live Post-PR #28 Run)
 - **`en_held_out` (10 req / 60 dec.):** `confirmed` P `95.2%` / R `87.0%` / F1 `90.9%` · `unclear` P `100.0%` / R `66.7%` / F1 `80.0%` · `missing` P `80.6%` / R `100.0%` / F1 `89.3%` · False-Confirmed `4.8%` (`1/21`) · Exact-Quote `55/55` (`100%`)
@@ -80,7 +80,7 @@ $env:WRITE_EVAL="1"; npx vitest --run eval/run_eval; Remove-Item Env:WRITE_EVAL
 | QA-7 | 375px mobile width + reload persistence | Browser manual | **PENDING** | Verify zero horizontal overflow and draft persistence (unless `Session only` is ON). |
 | QA-8 | Copy Client Questions + Clear Data | Browser manual | **PENDING** | Verify clean plain-text paste into WhatsApp/Notepad and full state/storage reset. |
 
-> **Security header check (pending):** `vercel.json` (`Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`) currently exists on branch `feat/ui-p0-integrity` (`8ac2549`) and still needs to be merged to `develop` and verified on response headers at https://briefready-app-lyart.vercel.app/.
+> **Security header check:** `vercel.json` (`Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`) is merged on `develop` (PR #32, `19103b9`) and `main` (PR #33, `27bd37a`). Manual verification on live HTTP response headers at https://briefready-app-lyart.vercel.app/ remains **Pending**.
 
 ---
 
