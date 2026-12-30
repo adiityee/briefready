@@ -1,7 +1,7 @@
 # Changes From Round 1 Proposal to Round 2 Build (v2.2)
 
 > Team **The OverFitters** · BriefReady (HackTheFuture Round 2 — The Build)  
-> Official Live Production URL: https://briefready-app-lyart.vercel.app/ · Repo state verified on `develop` (`94b9b0e`).
+> Official Live Production URL: https://briefready-app-lyart.vercel.app/ · Repo state verified on `develop` (`ac92a21`) + `docs/round2-v22-final`.
 
 ## 1. Done / Cut / Pending Table (Matching Live App & `develop`)
 
@@ -23,8 +23,9 @@
 | Built-in synthetic sample requests & question templates | Core MVP | **Done** | 5 synthetic samples in `src/data/samples.ts` (including Hinglish bakery + short chip titles) and priority-ordered templates in `src/data/questionTemplates.ts`. |
 | Reproducible Vitest evaluation runner (`eval/run_eval.test.ts`) | v2.2 P0 | **Done** | Merged on `develop` (`49c0bf5`): scores both `held_out` (20 req) and `eval/blind_10.json` (10 req) separately; 7 test files / 117 tests pass. |
 | Optional BYO-key LLM layer | Cut First | **Cut** | **Cut from the live app** to preserve strict `connect-src 'none'` CSP and focus on deterministic offline reliability. *(Honest repo note: an unwired `src/engine/llmAdapter.ts` + `src/engine/piiMasker.ts` + unit tests were merged on `develop` in PR #29 (`94b9b0e`), but they are **not imported or reachable** from `src/App.tsx` or any UI component.)* |
-| Commit `vercel.json` (`connect-src 'none'` CSP header) to `develop` | v2.2 P1 | **Pending** | Exists on branch `feat/ui-p0-integrity` (`8ac2549`) with `default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`; **not yet merged** onto `develop` (`94b9b0e`). |
-| Refresh committed `eval/score_summary_latest.csv` & `eval/score_summary_blind10.csv` | QA / Eval | **Pending** | Working-tree CSVs reflect post-PR #28 engine output (`101/101` held-out, `45/45` blind-10); `HEAD` still holds the pre-PR #28 snapshot (`102/102`, `43/43`). |
+| Commit `vercel.json` (`connect-src 'none'` CSP header) to `develop` | v2.2 P1 | **Done** | Merged onto `develop` in PR #32 (`19103b9`, `fix/add-csp` `d1751b3`) and synced to `main` in PR #33 (`27bd37a`): `default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. Live HTTP response header check remains pending in browser QA. |
+| Fix `package.json` `typecheck` script | v2.2 P0 | **Done** | Updated from `"tsc --noEmit"` (which checked empty root `tsconfig.json`) to `"tsc -p tsconfig.app.json --noEmit"` so `npm run typecheck` checks `src/`. |
+| Refresh committed `eval/score_summary_latest.csv` & `eval/score_summary_blind10.csv` | QA / Eval | **Done** | Both CSVs now match live post-PR #28 engine output (`101/101` held-out committed in PR #31, `45/45` blind-10 committed on `docs/round2-v22-final`). Frozen v2.0 baseline `eval/score_summary.csv` remains untouched. |
 | Dual-labelling agreement (Cohen's κ) | Research | **Pending** | Formula implemented in `eval/metrics.ts`; two annotators must independently label all 30 items before reporting κ. |
 | 5+ human usability tests (`P1–P5`) | Research | **Pending** | Must be run with 5 real participants on https://briefready-app-lyart.vercel.app/ and logged honestly in `docs/TESTING_REPORT.md`. |
 | Live browser smoke checks (`QA-6`–`QA-8` + `QA-3` DOM check) | QA | **Pending** | Engine checks `QA-1`–`QA-5` passed; final Incognito browser checks on the live Vercel URL pending. |
@@ -33,7 +34,7 @@
 
 ## 2. Honest 3-Column Evaluation Comparison (Computed Numbers Only)
 
-All numbers below come strictly from `eval/score_summary.csv` (frozen v2.0), `eval/score_summary_latest.csv` (live post-PR #28 working tree, verified by `npm run test -- --run`), and `eval/score_summary_blind10.csv` (live post-PR #28 working tree, verified by `npm run test -- --run`).
+All numbers below come strictly from `eval/score_summary.csv` (frozen v2.0), `eval/score_summary_latest.csv` (post-PR #28, verified by `npx vitest --run eval/run_eval`), and `eval/score_summary_blind10.csv` (post-PR #28, verified by `npx vitest --run eval/run_eval`).
 
 | Metric | v2.0 Held-Out — *blind baseline* (`eval/score_summary.csv`, 20 req / 120 dec.) | v2.2 Held-Out — *seen set, not blind* (`eval/score_summary_latest.csv`, 20 req / 120 dec.) | v2.2 `eval/blind_10.json` — *new blind set* (`eval/score_summary_blind10.csv`, 10 req / 60 dec.) |
 | :--- | :---: | :---: | :---: |
@@ -47,4 +48,4 @@ All numbers below come strictly from `eval/score_summary.csv` (frozen v2.0), `ev
 
 > **Why we label v2.2 held-out as *"seen set, not blind"*:** Because the v2.0 held-out failure taxonomy was already inspected before PR #28, held-out numbers are no longer a blind generalization estimate. Only `eval/blind_10.json` represents a newer unseen set (and its higher `26.3%` false-confirmed rate is reported plainly without hiding it).
 >
-> **Pre-PR #28 `HEAD` CSV note:** Before committing the updated working-tree CSVs, `HEAD` held `eval/score_summary_latest.csv` identical to v2.0 (`102/102`, `unclear` F1 `70.3%`, `missing` F1 `86.4%`) and `eval/score_summary_blind10.csv` at `43/43` exact quotes (`unclear` F1 `60.0%`, `missing` F1 `87.1%`, False-Confirmed `26.3%` / `5/19`).
+> **Historical pre-PR #28 CSV note:** Prior to PR #31 (`eval/score_summary_latest.csv`) and `docs/round2-v22-final` (`eval/score_summary_blind10.csv`), those files held the pre-PR #28 snapshot (`102/102`, `unclear` F1 `70.3%`, `missing` F1 `86.4%` for held-out; `43/43`, `unclear` F1 `60.0%`, `missing` F1 `87.1%`, False-Confirmed `26.3%` / `5/19` for blind-10). `eval/score_summary.csv` remains permanently frozen at v2.0.
