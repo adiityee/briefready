@@ -14,7 +14,7 @@ Paste one raw client message (for example, `"Build a modern website quickly"`) a
 ## Architecture & Proof Lock (3-Step Verifier)
 BriefReady runs **100% client-side** in the browser with zero backend, zero accounts, zero external font CDN requests (`index.html` and `src/index.css` use system font stacks only), zero bundled API keys, and zero network calls from the live UI (`src/App.tsx` and `src/components/*`).
 
-- **Strict CSP (`connect-src 'none'`):** Our target Vercel header configuration (`default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`) guarantees zero outbound API or font requests at runtime. **Honest repo note:** `vercel.json` currently lives on branch `feat/ui-p0-integrity` (`8ac2549`) and has not yet been merged onto `develop` (`94b9b0e`).
+- **Strict CSP (`connect-src 'none'`):** `vercel.json` is committed on `develop` and `main` (merged in PR #32, `19103b9`) with `Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, enforcing zero outbound API or font requests at runtime.
 - **Privacy & Storage:** `localStorage` access is wrapped in `try/catch` with an in-memory fallback (`src/utils/storage.ts`), alongside a **Session only** switch and **Clear Data** reset button. Pasted client text is rendered strictly as plain JSX text (never `dangerouslySetInnerHTML` or `innerHTML`).
 
 1. **Step A — Propose:** The normalizer (`src/engine/normalize.ts`) strips forwarded email headers/quoted threads, then deterministic extractors + 7 edge-case regex rules + vague-word detectors + unsettled budget/deadline checks (`src/engine/uncertainty.ts`) + evidence checks and Hinglish patterns (`PR #28`) propose candidate `{ field, status, value, quote, start, end }` items.
@@ -30,7 +30,7 @@ BriefReady runs **100% client-side** in the browser with zero backend, zero acco
 
 ## Tech Stack (Exact Versions from `package.json`)
 - **Runtime Dependencies:** `react` `^19.3.1`, `react-dom` `^19.3.1`, `lucide-react` `^1.96.0`
-- **Build & Tooling (`devDependencies`):** `vite` `^8.4.5`, `@vitejs/plugin-react` `^6.3.1`, `typescript` `~7.1.2`, `tailwindcss` `^3.4.19`, `postcss` `^8.5.35`, `autoprefixer` `^10.7.1`, `@types/node` `^26.6.12`, `@types/react` `^19.3.4`, `@types/react-dom` `^19.3.0`
+- **Build & Tooling (`devDependencies`):** `vite` `^8.4.5`, `@vitejs/plugin-react` `^6.3.1`, `@vitejs/devtools` `^0.9.2`, `@vitejs/devtools-rolldown` `^0.9.2`, `@vitejs/devtools-vite` `^0.9.2`, `typescript` `~7.1.2`, `tailwindcss` `^3.4.19`, `postcss` `^8.5.35`, `autoprefixer` `^10.7.1`, `@types/node` `^26.6.12`, `@types/react` `^19.3.4`, `@types/react-dom` `^19.3.0`
 - **Testing & Lint (`devDependencies`):** `vitest` `^5.1.2`, `@testing-library/react` `^16.3.3`, `@testing-library/jest-dom` `^8.0.0`, `jsdom` `^29.1.1`, `oxlint` `^1.98.0`
 - **Storage & Hosting:** Browser `localStorage` (wrapped in `try/catch` with in-memory fallback + `Session only` mode) and static Vercel hosting.
 - **Optional BYO-Key LLM Layer:** **Cut / disabled in live UI** to preserve strict `connect-src 'none'` CSP and deterministic offline reliability. *(Honest repo note: `src/engine/llmAdapter.ts` and `src/engine/piiMasker.ts` plus unit tests were merged on `develop` in PR #29 (`94b9b0e`), but they are not imported or exposed anywhere in `src/App.tsx` or `src/components/*`.)*
@@ -41,13 +41,13 @@ git clone https://github.com/adiityee/briefready.git
 cd briefready
 npm ci
 npm run dev            # http://localhost:5173
-npm run typecheck      # tsc --noEmit
+npm run typecheck      # tsc -p tsconfig.app.json --noEmit
 npm run lint           # oxlint
 npm run test -- --run  # Vitest suite (7 files, 117 tests)
 npm run build          # tsc -b && vite build
 ```
 
-To re-run the reproducible evaluation suite and refresh the working-tree CSVs:
+To re-run the reproducible evaluation suite and refresh `eval/score_summary_latest.csv` and `eval/score_summary_blind10.csv` (keeping `eval/score_summary.csv` untouched):
 ```powershell
 $env:WRITE_EVAL="1"; npx vitest --run eval/run_eval; Remove-Item Env:WRITE_EVAL
 ```

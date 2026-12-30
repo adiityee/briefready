@@ -2,9 +2,9 @@ subset,label,requests,decisions,tp,fp,fn,precision_pct,recall_pct,f1_pct,false_c
 en_blind_10,confirmed,5,30,6,3,2,66.7,75,70.6,3,33.3,23,23,100
 en_blind_10,unclear,5,30,4,0,4,100,50,66.7,3,33.3,23,23,100
 en_blind_10,missing,5,30,14,3,0,82.4,100,90.3,3,33.3,23,23,100
-hinglish_blind_10,confirmed,5,30,8,2,3,80,72.7,76.2,2,20,20,20,100
-hinglish_blind_10,unclear,5,30,2,0,4,100,33.3,50,2,20,20,20,100
-hinglish_blind_10,missing,5,30,13,5,0,72.2,100,83.9,2,20,20,20,100
-combined_blind_10,confirmed,10,60,14,5,5,73.7,73.7,73.7,5,26.3,43,43,100
-combined_blind_10,unclear,10,60,6,0,8,100,42.9,60,5,26.3,43,43,100
-combined_blind_10,missing,10,60,27,8,0,77.1,100,87.1,5,26.3,43,43,100
+hinglish_blind_10,confirmed,5,30,8,2,3,80,72.7,76.2,2,20,22,22,100
+hinglish_blind_10,unclear,5,30,4,0,2,100,66.7,80,2,20,22,22,100
+hinglish_blind_10,missing,5,30,13,3,0,81.3,100,89.7,2,20,22,22,100
+combined_blind_10,confirmed,10,60,14,5,5,73.7,73.7,73.7,5,26.3,45,45,100
+combined_blind_10,unclear,10,60,8,0,6,100,57.1,72.7,5,26.3,45,45,100
+combined_blind_10,missing,10,60,27,6,0,81.8,100,90,5,26.3,45,45,100
